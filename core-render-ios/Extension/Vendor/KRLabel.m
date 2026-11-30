@@ -81,8 +81,8 @@ NSString *const KRBGAttributeKey = @"KRBGAttributeKey";
 // even for the next character and the ellipsis before falling back to UILabel.
 - (BOOL)kr_shouldDrawSingleLineWithUIKit:(CGFloat)width {
     KRTextRender *render = self.textRender;
-    if (self.numberOfLines != 1 || self.lineBreakMode != NSLineBreakByTruncatingTail ||
-        render.maximumNumberOfLines != 1 || render.textContainer.lineBreakMode != NSLineBreakByTruncatingTail ||
+    if (self.numberOfLines != 1 || render.maximumNumberOfLines != 1 ||
+        render.textContainer.lineBreakMode != NSLineBreakByTruncatingTail ||
         render.lineBreakMargin != 0 || render.lineHeight != 0 ||
         self.selectedRange.length || self.gestureRecognizers.count) {
         return NO;
@@ -134,7 +134,15 @@ NSString *const KRBGAttributeKey = @"KRBGAttributeKey";
         if (lineHeight > 0) {
             rect.size.height = MIN(rect.size.height, lineHeight);
         }
-        [super drawTextInRect:rect];
+        // Assigning attributedText can reset UILabel's lineBreakMode to the
+        // paragraph style. Apply the renderer's mode last on a drawing-only label.
+        UILabel *label = [[UILabel alloc] initWithFrame:(CGRect){CGPointZero, rect.size}];
+        label.textColor = self.textColor;
+        label.textAlignment = self.textAlignment;
+        label.attributedText = self.attributedText;
+        label.numberOfLines = 1;
+        label.lineBreakMode = NSLineBreakByTruncatingTail;
+        [label drawTextInRect:rect];
         return;
     }
 #endif

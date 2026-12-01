@@ -600,7 +600,7 @@ enum class FontWeight(val value: String) {
     BOLD("700"),
     EXTRABOLD("800"),
     BLACK("900"),
-    EXTRA_LIGHT("200"),
+    EXTRALIGHT("200"),
     LIGHT("300")
 }
 

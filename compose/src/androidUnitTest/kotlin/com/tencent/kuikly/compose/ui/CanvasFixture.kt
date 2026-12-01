@@ -44,6 +44,8 @@ internal class CanvasFixture(
     private val commands: MutableList<RecordedCommand>,
     private val density: Density,
 ) {
+    val pagerScope: Pager
+        get() = PagerManager.getPager(pagerId) as Pager
     private val view by lazy {
         CanvasView().also {
             it.pagerId = pagerId

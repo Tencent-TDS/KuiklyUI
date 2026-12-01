@@ -165,7 +165,7 @@ internal fun TextAttr.applyFontStyle(fontStyle: FontStyle?) {
 
 internal fun FontWeight?.toKuiklyFontWeight(): KuiklyFontWeight = when (this) {
     FontWeight.W100, FontWeight.W300 -> KuiklyFontWeight.LIGHT
-    FontWeight.W200 -> KuiklyFontWeight.EXTRA_LIGHT
+    FontWeight.W200 -> KuiklyFontWeight.EXTRALIGHT
     FontWeight.W500 -> KuiklyFontWeight.MEDIUM
     FontWeight.W600 -> KuiklyFontWeight.SEMIBOLD
     FontWeight.W700, FontWeight.W800, FontWeight.W900 -> KuiklyFontWeight.BOLD

@@ -29,7 +29,7 @@ import com.tencent.kuikly.compose.ui.graphics.isSpecified
 import com.tencent.kuikly.compose.ui.text.style.TextAlign
 import com.tencent.kuikly.core.views.TextAlign as KuiklyTextAlign
 
-/** Draws a single line with the top-left of its measured box at [topLeft], in pixels. */
+/** Draws text with the top-left of its measured box at [topLeft], in pixels. */
 fun DrawScope.drawText(
     textMeasurer: TextMeasurer,
     text: String,
@@ -51,20 +51,30 @@ fun DrawScope.drawText(
     drawStyle: DrawStyle = Fill
 ) {
     val canvas = drawContext.canvas as? KuiklyCanvas ?: return
-    if (textLayoutResult.text.isEmpty()) return
-    // The line occupies its entire box, so start/center/end have the same physical left edge.
-    canvas.drawText(
-        textLayoutResult.text,
-        Offset(topLeft.x, topLeft.y + textLayoutResult.firstBaseline),
-        textLayoutResult.font,
-        KuiklyTextAlign.LEFT,
-        textPaint(if (color.isSpecified) color else textLayoutResult.style.color, alpha, drawStyle)
-    )
+    if (textLayoutResult.lines.isEmpty()) return
+    val paint = textPaint(if (color.isSpecified) color else textLayoutResult.style.color, alpha, drawStyle)
+    for (index in textLayoutResult.lines.indices) {
+        val line = textLayoutResult.lines[index]
+        if (line.text.isEmpty()) continue
+        val lineX = topLeft.x + textLayoutResult.getLineLeft(index)
+        val lineY = topLeft.y + textLayoutResult.getLineBaseline(index)
+        canvas.drawText(
+            line.text,
+            Offset(lineX, lineY),
+            textLayoutResult.font,
+            KuiklyTextAlign.LEFT,
+            paint
+        )
+    }
 }
 
 /**
- * Draws at a baseline anchor in pixels without measuring. [TextStyle.textAlign] selects the
- * left, center or right anchor on that baseline. Useful for chart ticks and other aligned labels.
+ * Draws [text] with its first-line baseline anchored at [origin] in pixels, without measuring.
+ * [TextStyle.textAlign] selects the left, center or right anchor on that baseline.
+ *
+ * Hard line breaks are honoured, with each following baseline one font size below the previous
+ * one. That is tighter than the measured line height [drawText] uses, so prefer [drawText] for
+ * multi-line text.
  */
 @ExperimentalTextApi
 fun DrawScope.drawTextAtBaseline(
@@ -75,14 +85,25 @@ fun DrawScope.drawTextAtBaseline(
     drawStyle: DrawStyle = Fill
 ) {
     if (text.isEmpty()) return
-    requireSingleLine(text)
     val canvas = drawContext.canvas as? KuiklyCanvas ?: return
     val align = when (style.textAlign) {
         TextAlign.Center -> KuiklyTextAlign.CENTER
         TextAlign.End, TextAlign.Right -> KuiklyTextAlign.RIGHT
         else -> KuiklyTextAlign.LEFT
     }
-    canvas.drawText(text, origin, style.canvasFont(density), align, textPaint(style.color, alpha, drawStyle))
+    val font = style.canvasFont(density)
+    val paint = textPaint(style.color, alpha, drawStyle)
+    text.lines().forEachIndexed { index, line ->
+        if (line.isNotEmpty()) {
+            canvas.drawText(
+                line,
+                Offset(origin.x, origin.y + index * font.sizePx),
+                font,
+                align,
+                paint
+            )
+        }
+    }
 }
 
 private fun textPaint(color: Color, alpha: Float, drawStyle: DrawStyle): Paint =
@@ -93,5 +114,6 @@ private fun textPaint(color: Color, alpha: Float, drawStyle: DrawStyle): Paint =
             style = PaintingStyle.Stroke
             strokeWidth = drawStyle.width
             strokeCap = drawStyle.cap
+            pathEffect = drawStyle.pathEffect
         }
     }

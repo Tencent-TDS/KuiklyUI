@@ -23,6 +23,8 @@ class KRModalView : public KRView {
     bool SetProp(const std::string &prop_key, const KRAnyValue &prop_value,
                  const KRRenderCallback event_call_back = nullptr) override;
     bool ReuseEnable() override;
+    bool CustomSetViewFrame() override;
+    void SetRenderViewFrame(const KRRect &frame) override;
     void DidMoveToParentView() override;
     void OnDestroy() override;
     void FireDismissEvent(int32_t reason);

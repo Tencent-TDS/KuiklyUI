@@ -274,6 +274,9 @@ internal class KRTextSelector(
     private var dragFixedY: Float = Float.NaN
     private var dragMovableX: Float = Float.NaN
     private var dragMovableY: Float = Float.NaN
+    private var dragFixedView: WeakReference<KRRichTextView>? = null
+    private var dragFixedLocalX = Float.NaN
+    private var dragFixedLocalY = Float.NaN
 
     // magnifier support
     private var minLineHeightForMagnifier: Float = 0f
@@ -299,17 +302,24 @@ internal class KRTextSelector(
             dragMovableX = cursorStartX
             dragMovableY = cursorStartY
             cursorStartView.hide()
+            bindDragAnchor(cursorEndRef, cursorEndX, cursorEndY)
         } else {
             dragFixedX = cursorStartX
             dragFixedY = cursorStartY
             dragMovableX = cursorEndX
             dragMovableY = cursorEndY
             cursorEndView.hide()
+            bindDragAnchor(cursorStartRef, cursorStartX, cursorStartY)
         }
     }
 
     fun handleTouchMove(deltaX: Float, deltaY: Float) {
         assert(dragging)
+        dragFixedView?.get()?.takeIf { it.isAttachedToWindow }?.also {
+            val (offsetX, offsetY) = it.relativeTo(view)
+            dragFixedX = dragFixedLocalX + offsetX
+            dragFixedY = dragFixedLocalY + offsetY
+        }
         val x1 = dragFixedX
         val y1 = dragFixedY
         val x2 = dragMovableX + deltaX
@@ -352,10 +362,32 @@ internal class KRTextSelector(
         dragFixedY = Float.NaN
         dragMovableX = Float.NaN
         dragMovableY = Float.NaN
+        dragFixedView = null
+        dragFixedLocalX = Float.NaN
+        dragFixedLocalY = Float.NaN
         magnifierAnimator?.dismiss()
         if (active) {
             notifySelectEnd()
         }
+    }
+
+    /** Stores the fixed endpoint in coordinates local to its text view. */
+    private fun bindDragAnchor(
+        viewRef: WeakReference<KRRichTextView>?,
+        containerX: Float,
+        containerY: Float
+    ) {
+        val textView = viewRef?.get()
+        if (textView == null) {
+            dragFixedView = null
+            dragFixedLocalX = Float.NaN
+            dragFixedLocalY = Float.NaN
+            return
+        }
+        val (offsetX, offsetY) = textView.relativeTo(view)
+        dragFixedView = viewRef
+        dragFixedLocalX = containerX - offsetX
+        dragFixedLocalY = containerY - offsetY
     }
 
     /** @return true if back press was consumed */

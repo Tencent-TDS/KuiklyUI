@@ -315,11 +315,7 @@ internal class KRTextSelector(
 
     fun handleTouchMove(deltaX: Float, deltaY: Float) {
         assert(dragging)
-        dragFixedView?.get()?.takeIf { it.isAttachedToWindow }?.also {
-            val (offsetX, offsetY) = it.relativeTo(view)
-            dragFixedX = dragFixedLocalX + offsetX
-            dragFixedY = dragFixedLocalY + offsetY
-        }
+        refreshDragFixedPosition()
         val x1 = dragFixedX
         val y1 = dragFixedY
         val x2 = dragMovableX + deltaX
@@ -362,9 +358,7 @@ internal class KRTextSelector(
         dragFixedY = Float.NaN
         dragMovableX = Float.NaN
         dragMovableY = Float.NaN
-        dragFixedView = null
-        dragFixedLocalX = Float.NaN
-        dragFixedLocalY = Float.NaN
+        invalidateDragAnchor()
         magnifierAnimator?.dismiss()
         if (active) {
             notifySelectEnd()
@@ -379,15 +373,30 @@ internal class KRTextSelector(
     ) {
         val textView = viewRef?.get()
         if (textView == null) {
-            dragFixedView = null
-            dragFixedLocalX = Float.NaN
-            dragFixedLocalY = Float.NaN
+            invalidateDragAnchor()
             return
         }
         val (offsetX, offsetY) = textView.relativeTo(view)
         dragFixedView = viewRef
         dragFixedLocalX = containerX - offsetX
         dragFixedLocalY = containerY - offsetY
+    }
+
+    private fun invalidateDragAnchor() {
+        dragFixedView = null
+        dragFixedLocalX = Float.NaN
+        dragFixedLocalY = Float.NaN
+    }
+
+    private fun refreshDragFixedPosition() {
+        val textView = dragFixedView?.get() ?: return
+        if (!textView.isAttachedToWindow) {
+            invalidateDragAnchor()
+            return
+        }
+        val (offsetX, offsetY) = textView.relativeTo(view)
+        dragFixedX = dragFixedLocalX + offsetX
+        dragFixedY = dragFixedLocalY + offsetY
     }
 
     /** @return true if back press was consumed */
@@ -862,6 +871,7 @@ internal class KRTextSelector(
 
     fun clearSelection() {
         logInfo { "clearSelection active=$active" }
+        invalidateDragAnchor()
         if (active) {
             cursorStartX = Float.NaN
             cursorStartTop = Float.NaN
@@ -956,6 +966,9 @@ internal class KRTextSelector(
                 cursorEndTop = pt + offsetY
                 cursorEndBottom = pb + offsetY
             }
+            if (dragging) {
+                refreshDragFixedPosition()
+            }
         }
     }
 
@@ -981,6 +994,7 @@ internal class KRTextSelector(
     /** During drag, cursors may swap roles based on position */
     private fun draggingCursorStart(): Boolean {
         if (dragging) {
+            refreshDragFixedPosition()
             // end cursor at fixed position or even above (means trimmed for line end)
             return dragFixedY > cursorEndY ||
                     (dragFixedY == cursorEndY && dragFixedX == cursorEndX)
@@ -990,6 +1004,7 @@ internal class KRTextSelector(
 
     private fun draggingCursorEnd(): Boolean {
         if (dragging) {
+            refreshDragFixedPosition()
             // start cursor at fixed position or even below (means trimmed for line start)
             return dragFixedY < cursorStartY ||
                     (dragFixedY == cursorStartY && dragFixedX == cursorStartX)

@@ -29,6 +29,19 @@ bool KRModalView::ReuseEnable() {
     return false;
 }
 
+bool KRModalView::CustomSetViewFrame() {
+    return true;
+}
+
+void KRModalView::SetRenderViewFrame(const KRRect &frame) {
+    KRView::SetRenderViewFrame(frame);
+    kuikly::util::UpdateNodeSize(GetNode(), frame.width, frame.height);
+    // Keep the dialog content in its wrapper Column's layout while preserving its offset.
+    ArkUI_NumberValue offset[] = {{.f32 = frame.x}, {.f32 = frame.y}};
+    ArkUI_AttributeItem offset_item = {offset, 2};
+    kuikly::util::GetNodeApi()->setAttribute(GetNode(), NODE_OFFSET, &offset_item);
+}
+
 void KRModalView::DidMoveToParentView() {
     KRView::DidMoveToParentView();
     this->ToRemoveFromSuperView();

@@ -173,5 +173,69 @@ fun MarginPaddingExample() {
 - **Modifier 顺序很重要**：Modifier 的顺序会直接影响最终效果。例如：
   - `padding().background()` - padding 在外，background 在内（相当于外边距）
   - `background().padding()` - background 在外，padding 在内（相当于内边距）
+- **交互 Modifier 的位置决定点击区域**：`clickable` / `pointerInput` 的命中范围等于它在链中所处那一层的测量尺寸。若把它放在 `padding` 之后，点击区域会被收窄到 padding 内层，出现「背景可见、四周 padding 区域点不到」的现象。把交互 Modifier 放在 `padding` 之前，点击区域才与背景一致。详见下方 [Modifier 顺序与点击区域](#modifier-顺序与点击区域)。
 - **性能优化**：尽量复用常用的 Modifier 链，避免在高频重组中创建新的 Modifier 对象。
 - **链式组合**：Modifier 支持链式组合，多个 Modifier 可以通过 `.` 操作符连接，按顺序应用。
+
+## Modifier 顺序与点击区域
+
+> **结论**：背景的可见范围由最外层 `background` 决定，而点击范围由 `clickable` 所在层决定。两者不在同一层时，就会出现「看得到背景、点不到背景区域」。
+
+### 问题现象
+
+给 `Text` 依次挂上 `background`、`padding`、`clickable`，期望整个背景区域都能点击，实际只有文字所在的内容区能点到：
+
+```kotlin
+// ❌ 反模式：clickable 在 padding 之后，点击区域被 padding 收窄
+Text(
+    "text",
+    modifier = Modifier
+        .background(Color.Yellow)
+        .padding(40.dp)
+        .clickable { /* ... */ }
+)
+```
+
+### 原因分析
+
+Modifier 链从外到内依次包裹，`clickable` 的命中区域等于它所在那一层的测量尺寸：
+
+1. `background` 在最外层，按「内容 + padding」的完整尺寸绘制，所以整块看起来都是背景色。
+2. `padding` 是 `LayoutModifierNode`，它把子节点的约束向内收缩，并将子节点偏移放置。
+3. `clickable` 位于 `padding` 内侧，那一层的测量尺寸只剩内容本身，因此指针只在文字范围内命中。
+
+命中检测按各层节点的已测量边界判定，`padding` 内层尺寸已缩小，落在 padding 区域的指针不会命中 `clickable`。
+
+### 推荐写法
+
+把 `clickable` 放在 `padding` 之前（更外层），让点击层与背景层同尺寸：
+
+```kotlin
+// ✅ 推荐：clickable 在 padding 之前，整个背景区域可点击
+Text(
+    "text",
+    modifier = Modifier
+        .background(Color.Yellow)
+        .clickable { /* ... */ }
+        .padding(40.dp)
+)
+```
+
+若还需要内容在背景区域内居中，用容器承载对齐：
+
+```kotlin
+// ✅ 推荐：容器负责对齐，clickable 覆盖整个背景层
+Box(
+    modifier = Modifier
+        .background(Color.Yellow)
+        .clickable { /* ... */ }
+        .padding(40.dp),
+    contentAlignment = Alignment.Center
+) {
+    Text("text")
+}
+```
+
+> 注意：`contentAlignment` 只有在容器实际尺寸大于内容时才生效；若外层没有给定尺寸（仅 wrap content），容器会随内容收缩，居中无从体现。需要横向居中的文本也可用 `textAlign = TextAlign.Center`，但前提是文本自身有可对齐的宽度（如配合 `fillMaxWidth()`）。
+
+该规则可推广到所有「可见范围」与「交互范围」由不同 Modifier 层决定的组合，例如 `background` / `border` / `clip`（外观层）与 `clickable` / `pointerInput`（交互层）的相对顺序。

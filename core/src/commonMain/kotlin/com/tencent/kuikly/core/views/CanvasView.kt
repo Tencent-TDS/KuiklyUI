@@ -563,32 +563,14 @@ open class CanvasContext(private val renderView: RenderView, private val pagerId
      * 测量文本
      */
     override fun measureText(value: String): TextMetrics {
-        val shadow: TextShadow = TextShadow(pagerId, nativeRef, ViewConst.TYPE_RICH_TEXT)
-        shadow.setProp("text", value)
-        shadow.setProp(TextConst.FONT_STYLE, fontStyle.value)
-        shadow.setProp(TextConst.FONT_WEIGHT, fontWeight.value)
-        shadow.setProp(TextConst.FONT_SIZE, fontSize)
-        shadow.setProp(TextConst.TEXT_USE_DP_FONT_SIZE_DIM, 1)
-        if (fontFamily.isNotEmpty()) {
-            shadow.setProp(TextConst.FONT_FAMILY, fontFamily)
-        }
-        val size = shadow.calculateRenderViewSize(100000f, 100000f)
-        shadow.removeFromParentComponent()
-        var left: Float
-        var right: Float
-        if (textAlign == TextAlign.CENTER) {
-            left = size.width / 2
-            right = size.width - left
-        } else if (textAlign == TextAlign.RIGHT) {
-            left = size.width
-            right = 0f
-        } else {
-            left = 0f
-            right = size.width
+        val size = TextShadow.measureOnce(pagerId, nativeRef, value, fontSize, fontStyle, fontWeight, fontFamily)
+        val left = when (textAlign) {
+            TextAlign.CENTER -> size.width / 2
+            TextAlign.RIGHT -> size.width
+            else -> 0f
         }
         val descent = (size.height - fontSize) / 2
-        val ascent = size.height - descent
-        return TextMetrics(size.width, left, right, ascent, descent)
+        return TextMetrics(size.width, left, size.width - left, size.height - descent, descent)
     }
 
     override fun fillText(text: String, x: Float, y: Float) {

@@ -31,6 +31,57 @@ Canvas(modifier = Modifier.size(200.dp)) {
 }
 ```
 
+## Canvas 文本绘制
+
+`drawText` 的 `topLeft` 为文本框左上角坐标（单位 px），传 `Offset.Zero` 即从画布左上角开始绘制。需要按字母基线定位（如坐标轴刻度）时，可使用实验接口 `drawTextAtBaseline` 并标注 `@OptIn(ExperimentalTextApi::class)`。
+
+从 Compose Multiplatform 迁移时，将 `androidx.compose.ui.text` 下的 `drawText`、`rememberTextMeasurer`、`TextStyle` 替换为 `com.tencent.kuikly.compose.ui.text` 同名导入即可：
+
+```kotlin
+@Composable
+fun ChartLabels(labels: List<String>, style: TextStyle) {
+    val tm = rememberTextMeasurer()
+    val layouts = remember(tm, labels, style) { labels.map { tm.measure(it, style) } }
+    Canvas(Modifier.fillMaxWidth().height(48.dp)) {
+        layouts.forEachIndexed { i, layout ->
+            val centerX = (i + 0.5f) * size.width / layouts.size
+            drawText(layout, topLeft = Offset(centerX - layout.size.width / 2f, 0f))
+        }
+    }
+}
+```
+
+`measure` 支持在绘制前调用。`TextMeasurer` 默认缓存最近 8 个 `(text, style)` 的测量结果（可通过 `rememberTextMeasurer(cacheSize = …)` 调整），未命中缓存时会发起同步跨端测量。动画或高频重绘场景应在 `remember` 中预先测量，避免在 `Canvas` 绘制回调内逐帧批量调用 `measure`：
+
+```kotlin
+// 不推荐：标签数量超过缓存容量时，每帧都会触发同步跨端测量
+Canvas(Modifier.fillMaxSize()) {
+    labels.forEachIndexed { i, label ->
+        val layout = tm.measure(label, style)
+        drawText(layout, topLeft = Offset(i * 40.dp.toPx(), 0f))
+    }
+}
+```
+
+| 与 CMP 的差异 | Kuikly 行为 |
+| --- | --- |
+| 文本与换行 | 仅支持 `String`（无 `AnnotatedString` 重载）。支持 `\n` / `\r\n` 硬换行，不支持按宽度自动折行（`softWrap`）。 |
+| 测量结果 | `measure` 返回 `CanvasTextLayoutResult`（显式声明了 `TextLayoutResult` 类型处需同步修改），提供 `size`、`firstBaseline`、`lastBaseline`、`lineCount` 与 `getLine*()` 行级查询。多行文本的行高与基线取自第一个非空行，所有行等高。左对齐时，其余行的宽度在首次读取 `size` 等需要行宽的属性时才同步测量，请在 `remember` 中读取 `size`，不要留到绘制回调里。 |
+| 样式 | 支持 `color`、`fontSize`、`fontFamily`、`fontStyle`、`fontWeight`、`textAlign`。字重分档与 `Text` 组件一致（如 `W100` 映射为 `300`，`W800`/`W900` 映射为 `700`）。 |
+| 字号 | 默认 `15.dp`；显式 `sp` 仅按 `density` 换算，不乘 `fontScale`。 |
+| 对齐 | `drawText` 在多行文本块宽度内按 `textAlign` 对齐各行；`drawTextAtBaseline` 以 `origin.x` 作为左、中、右锚点（`Start`/`End` 按从左到右处理）。`drawTextAtBaseline` 不做测量，多行时每行基线比上一行低一个字号，比 `drawText` 的行距更紧，多行文本请用 `drawText`。 |
+| 排版与绘制 | 不支持 RTL、`overflow`、`maxLines`、`size`、`brush`、`blendMode`；描边支持 `width`、`cap`、`dashPathEffect`。 |
+
+下图为四端基线对照的实测效果（左列按 `topLeft` 绘制，右列按 `drawTextAtBaseline` 绘制；蓝框为测量出的行框，红线为基线）：
+
+| Android | iOS |
+| --- | --- |
+| ![Android 基线对照](./img/canvas-text-android.png) | ![iOS 基线对照](./img/canvas-text-ios.png) |
+
+| HarmonyOS | H5 |
+| --- | --- |
+| ![HarmonyOS 基线对照](./img/canvas-text-ohos.png) | ![H5 基线对照](./img/canvas-text-h5.png) |
+
 ## 绘制 Modifier
 
 :::: warning 生效范围
@@ -83,6 +134,7 @@ Canvas(modifier = Modifier.size(200.dp)) {
 | `drawPath` | 按 `Path` 绘制 |
 | `drawPoints` | 绘制点集 |
 | `drawOutline` | 按 `Outline` 绘制 |
+| `drawText` | 按文本框左上角绘制文本 |
 
 :::: warning 与标准 Compose 的差异
 - `pathEffect` 仅支持 `PathEffect.dashPathEffect(intervals, phase)`，`cornerPathEffect`、`chainPathEffect`、`stampedPathEffect` 无对应实现。

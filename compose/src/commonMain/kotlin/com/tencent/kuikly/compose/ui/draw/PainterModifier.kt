@@ -513,6 +513,8 @@ internal fun applyColorFilterToImageAttr(attr: ImageAttr, colorFilter: ColorFilt
             }
         } else if (colorFilter is BlendModeColorFilter && colorFilter.blendMode.isSupported()) {
             tintColor(colorFilter.color.toKuiklyColor())
+            // 仅在已设置过 colorFilter 时清空，避免首次设 tint 时冗余下发 colorFilter("")
+            // （OHOS 端 tintColor 与 colorFilter 共用 NODE_IMAGE_COLOR_FILTER）
             if (getProp(ImageConst.COLOR_FILTER) != null) {
                 colorFilter(null)
             }

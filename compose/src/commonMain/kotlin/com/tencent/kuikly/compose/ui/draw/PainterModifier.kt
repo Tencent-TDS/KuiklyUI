@@ -55,6 +55,7 @@ import com.tencent.kuikly.compose.ui.unit.constrainWidth
 import com.tencent.kuikly.core.base.DeclarativeBaseView
 import com.tencent.kuikly.core.layout.Frame
 import com.tencent.kuikly.core.log.KLog
+import com.tencent.kuikly.core.views.ImageAttr
 import com.tencent.kuikly.core.views.ImageConst
 import com.tencent.kuikly.core.views.ImageView
 import kotlin.math.max
@@ -491,25 +492,7 @@ private class PainterNode(
     }
 
     private fun applyCommon(imageView: ImageView) {
-        val colorFilter = this.colorFilter
-        imageView.getViewAttr().apply {
-            if (colorFilter is ColorMatrixColorFilter) {
-                colorFilter(colorFilter.colorMatrix)
-                if (getProp(ImageConst.TINT_COLOR) != null) {
-                    tintColor(null)
-                }
-            } else if (colorFilter is BlendModeColorFilter && colorFilter.blendMode.isSupported()) {
-                tintColor(colorFilter.color.toKuiklyColor())
-                colorFilter(null)
-            } else {
-                if (getProp(ImageConst.TINT_COLOR) != null) {
-                    tintColor(null)
-                }
-                if (getProp(ImageConst.COLOR_FILTER) != null) {
-                    colorFilter(null)
-                }
-            }
-        }
+        applyColorFilterToImageAttr(imageView.getViewAttr(), this.colorFilter)
     }
 
     override fun toString(): String =
@@ -519,4 +502,27 @@ private class PainterNode(
             "alignment=$alignment, " +
             "alpha=$alpha"//, " +
             // "colorFilter=$colorFilter)"
+}
+
+internal fun applyColorFilterToImageAttr(attr: ImageAttr, colorFilter: ColorFilter?) {
+    attr.apply {
+        if (colorFilter is ColorMatrixColorFilter) {
+            colorFilter(colorFilter.colorMatrix)
+            if (getProp(ImageConst.TINT_COLOR) != null) {
+                tintColor(null)
+            }
+        } else if (colorFilter is BlendModeColorFilter && colorFilter.blendMode.isSupported()) {
+            tintColor(colorFilter.color.toKuiklyColor())
+            if (getProp(ImageConst.COLOR_FILTER) != null) {
+                colorFilter(null)
+            }
+        } else {
+            if (getProp(ImageConst.TINT_COLOR) != null) {
+                tintColor(null)
+            }
+            if (getProp(ImageConst.COLOR_FILTER) != null) {
+                colorFilter(null)
+            }
+        }
+    }
 }

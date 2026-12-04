@@ -317,15 +317,21 @@ internal class OverScrollHandler(
     }
 
     private fun getFinalOffset(viewContentInset: KRRecyclerContentViewContentInset?): Float {
-        val ci = viewContentInset ?: contentInsetWhenEndDrag
-        val contentInset = ci ?: return 0f
-        // 与 iOS 的 scrollViewDidEndDragging 保持一致（KRScrollView.m:319）：
-        // contentInsetWhenEndDrag 只在起始边缘生效。处于结束边缘时若仍取 top，
-        // 回弹会把内容再推一个 top 的量，表现为「滑不到底、到底松手底部露白」。
-        val rawOffset = if (isVertical) {
-            if (isInStart()) contentInset.top else -contentInset.bottom
+        val contentInset = viewContentInset ?: contentInsetWhenEndDrag ?: return 0f
+        val startOffset = if (isVertical) contentInset.top else contentInset.left
+        // 程序化设置 inset/offset 没有松手边缘，保留原固定 top/left 目标。
+        if (viewContentInset != null) return startOffset.roundToInt().toFloat()
+
+        // 与 iOS scrollViewDidEndDragging 一致：仅松手回落按边缘选择 inset。
+        // 短列表两端同时命中时，用当前 overscroll 方向区分起始/结束边。
+        val inStart = isInStart()
+        val isStartEdge = if (inStart && isInEnd()) getTranslation() >= 0f else inStart
+        val rawOffset = if (isStartEdge) {
+            startOffset
+        } else if (isVertical) {
+            -contentInset.bottom
         } else {
-            if (isInStart()) contentInset.left else -contentInset.right
+            -contentInset.right
         }
         return rawOffset.roundToInt().toFloat()
     }

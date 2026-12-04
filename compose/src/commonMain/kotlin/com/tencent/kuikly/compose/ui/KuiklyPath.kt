@@ -246,6 +246,7 @@ class KuiklyPath : Path {
                 expandRect(rect)
             }
         }
+
         /**
          * 二次贝塞尔曲线在某一轴上的解析极值点参数，即 `B'(t) = 0` 在 (0, 1) 内的根。
          *
@@ -288,8 +289,11 @@ class KuiklyPath : Path {
             val discriminant = b * b - 4f * a * c
             if (discriminant < 0f) return
             val root = sqrt(discriminant)
-            val t1 = (-b + root) / (2f * a)
-            val t2 = (-b - root) / (2f * a)
+            // 稳定写法：a 很小时 (−b ± root) 会出现相消误差，改用 q 之后两式都是同号相加/相除。
+            val q = -0.5f * (b + (if (b >= 0f) root else -root))
+            if (q == 0f) return
+            val t1 = q / a
+            val t2 = c / q
             if (t1 > 0f && t1 < 1f) action(t1)
             if (t2 > 0f && t2 < 1f) action(t2)
         }
@@ -317,12 +321,12 @@ class KuiklyPath : Path {
             x2: Float,
             y2: Float
         ) {
-            quadraticBezierExtrema(x0, x1, x2) { t ->
+            fun expandAt(t: Float) {
                 expandPoint(quadraticBezierAt(x0, x1, x2, t), quadraticBezierAt(y0, y1, y2, t))
             }
-            quadraticBezierExtrema(y0, y1, y2) { t ->
-                expandPoint(quadraticBezierAt(x0, x1, x2, t), quadraticBezierAt(y0, y1, y2, t))
-            }
+            // x、y 的极值点参数互相独立，但落到的都是同一条曲线上的点，扩展逻辑完全一致。
+            quadraticBezierExtrema(x0, x1, x2) { expandAt(it) }
+            quadraticBezierExtrema(y0, y1, y2) { expandAt(it) }
         }
 
         private fun MutableRect.expandCubicBezier(
@@ -335,18 +339,15 @@ class KuiklyPath : Path {
             x3: Float,
             y3: Float
         ) {
-            cubicBezierExtrema(x0, x1, x2, x3) { t ->
+            fun expandAt(t: Float) {
                 expandPoint(
                     cubicBezierAt(x0, x1, x2, x3, t),
                     cubicBezierAt(y0, y1, y2, y3, t)
                 )
             }
-            cubicBezierExtrema(y0, y1, y2, y3) { t ->
-                expandPoint(
-                    cubicBezierAt(x0, x1, x2, x3, t),
-                    cubicBezierAt(y0, y1, y2, y3, t)
-                )
-            }
+            // 同二次曲线：两个方向的极值点落在同一条曲线上，扩展逻辑一致。
+            cubicBezierExtrema(x0, x1, x2, x3) { expandAt(it) }
+            cubicBezierExtrema(y0, y1, y2, y3) { expandAt(it) }
         }
     }
 
@@ -380,10 +381,10 @@ class KuiklyPath : Path {
         get() = ops.isEmpty()
 
     override fun moveTo(x: Float, y: Float) {
-        if (isEmpty) {
-            startX = x
-            startY = y
-        }
+        // moveTo 总是开始一个新的子路径，close() 应当回到这个子路径的起点，
+        // 而不是第一个子路径的起点（多子路径下会算错后续曲线的起点）。
+        startX = x
+        startY = y
         currentX = x
         currentY = y
         bounds.expandPoint(x, y)
@@ -474,7 +475,8 @@ class KuiklyPath : Path {
         val center = rect.center
         val startPoint = center + pointOfArc(radiusX, radiusY, startAngleDegrees)
         val endPoint = center + pointOfArc(radiusX, radiusY, startAngleDegrees + sweepAngleDegrees)
-        if (isEmpty) {
+        // forceMoveTo 会新起一个子路径，起点是圆弧的起点；这与 isEmpty 同样需要重置 startX/startY。
+        if (forceMoveTo || isEmpty) {
             startX = startPoint.x
             startY = startPoint.y
         }
@@ -682,6 +684,12 @@ class KuiklyPath : Path {
 
     override fun translate(offset: Offset) {
         bounds.offset(offset.x, offset.y)
+        // 画笔位置随之平移，后续指令的起点必须跟着走，否则以当前点（或 close 起点）为 p0 的
+        // 曲线会用平移前的坐标算极值，包围盒偏小。
+        currentX += offset.x
+        currentY += offset.y
+        startX += offset.x
+        startY += offset.y
         offsetX += offset.x
         offsetY += offset.y
         ops += {

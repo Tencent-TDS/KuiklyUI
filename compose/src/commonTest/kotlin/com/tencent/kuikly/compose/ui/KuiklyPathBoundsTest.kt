@@ -15,6 +15,7 @@
 
 package com.tencent.kuikly.compose.ui
 
+import com.tencent.kuikly.compose.ui.geometry.Offset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -76,6 +77,11 @@ class KuiklyPathBoundsTest {
                 "sampled y at t=$t escaped bounds: $y not in $bounds"
             )
         }
+
+        // 采样只证明「没有算小」，这里补一条「确实算紧了」：控制点包围盒（y 从 -60 到 120）
+        // 明显大于曲线自身范围。
+        assertTrue(bounds.bottom < 120f, "control point height must not inflate bounds: $bounds")
+        assertTrue(bounds.top > -60f, "control point dip must not inflate bounds: $bounds")
     }
 
     @Test
@@ -99,6 +105,10 @@ class KuiklyPathBoundsTest {
                 "sampled y at t=$t escaped bounds: $y not in $bounds"
             )
         }
+
+        // 控制点包围盒是 x∈[0, 120]、y∈[-80, 90]，曲线自身范围严格更小
+        assertTrue(bounds.right < 120f, "control point width must not inflate bounds: $bounds")
+        assertTrue(bounds.top > -80f, "control point dip must not inflate bounds: $bounds")
     }
 
     @Test
@@ -127,9 +137,8 @@ class KuiklyPathBoundsTest {
         assertEquals(10f, bounds.left)
         assertEquals(10f, bounds.top)
         assertEquals(110f, bounds.right)
-        // 曲线 y 的极值落在 10 与 110 之间，不应达到控制点所在的 110
-        assertTrue(bounds.bottom > 10f, "bottom should follow the curve, got $bounds")
-        assertTrue(bounds.bottom < 110f, "control point height must not inflate bounds: $bounds")
+        // y 的极值在 t = 0.5 处取到：(10 + 3 * 110 + 3 * 110 + 10) / 8 = 85
+        assertEquals(85f, bounds.bottom, 0.01f)
     }
 
     @Test
@@ -144,6 +153,47 @@ class KuiklyPathBoundsTest {
         assertEquals(20f, bounds.top)
         assertEquals(110f, bounds.right)
         assertEquals(220f, bounds.bottom)
+    }
+
+    @Test
+    fun closeReturnsToCurrentSubpathStart() {
+        val path = KuiklyPath()
+        path.moveTo(0f, 0f)
+        path.lineTo(10f, 0f)
+        // 第二个子路径：close() 之后曲线必须从 (100, 100) 开始，而不是第一个子路径的起点 (0, 0)
+        path.moveTo(100f, 100f)
+        path.lineTo(200f, 100f)
+        path.close()
+        path.quadraticBezierTo(150f, 200f, 200f, 100f)
+
+        // 曲线 y 峰值 150（t = 0.5）；起点算成 (0, 0) 时只会得到 133.3
+        assertEquals(150f, path.getBounds().bottom, 0.01f)
+    }
+
+    @Test
+    fun translateShiftsCurrentPointUsedAsCurveStart() {
+        val path = KuiklyPath()
+        path.moveTo(0f, 0f)
+        path.translate(Offset(0f, 100f))
+        // 画笔已被平移，曲线实际从 (0, 100) 出发，峰值 150
+        path.quadraticBezierTo(50f, 200f, 100f, 100f)
+
+        assertEquals(150f, path.getBounds().bottom, 0.01f)
+    }
+
+    @Test
+    fun degenerateQuadraticFallsBackToEndpoints() {
+        val path = KuiklyPath()
+        path.moveTo(0f, 0f)
+        // 三点共线且等距：p0 - 2p1 + p2 == 0，极值方程退化，曲线即直线
+        path.quadraticBezierTo(50f, 50f, 100f, 100f)
+
+        val bounds = path.getBounds()
+
+        assertEquals(0f, bounds.left)
+        assertEquals(0f, bounds.top)
+        assertEquals(100f, bounds.right)
+        assertEquals(100f, bounds.bottom)
     }
 
     private fun quadraticAt(p0: Float, p1: Float, p2: Float, t: Float): Float {

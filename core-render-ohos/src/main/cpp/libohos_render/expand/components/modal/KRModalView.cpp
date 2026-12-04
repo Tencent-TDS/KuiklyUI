@@ -15,7 +15,37 @@
 
 #include "libohos_render/expand/components/modal/KRModalView.h"
 
+#include <deviceinfo.h>
+
 static std::map<void *, std::weak_ptr<KRModalView>> gModalMap;
+
+// Default keyboard avoidance resizes the dialog's wrapper Column, so its origBounds
+// shrink below the Dialog node (full window). API 19 can turn that resize off.
+// API 15 only exposes the extra 16vp gap, cleared below when the mode API is absent.
+constexpr int kDialogKeyboardAvoidDistanceApiLevel = 15;
+constexpr int kDialogKeyboardAvoidModeApiLevel = 19;
+
+static void MatchDialogContentToDialogBounds(ArkUI_NativeDialogHandle dialogNode) {
+    if (dialogNode == nullptr) {
+        return;
+    }
+    const int apiLevel = OH_GetSdkApiVersion();
+    if (apiLevel >= kDialogKeyboardAvoidModeApiLevel) {
+        ArkUI_NativeDialogAPI_3 *dialogApi = nullptr;
+        OH_ArkUI_GetModuleInterface(ARKUI_NATIVE_DIALOG, ArkUI_NativeDialogAPI_3, dialogApi);
+        if (dialogApi != nullptr && dialogApi->setKeyboardAvoidMode != nullptr) {
+            dialogApi->setKeyboardAvoidMode(dialogNode, ARKUI_KEYBOARD_AVOID_MODE_NONE);
+            return;
+        }
+    }
+    if (apiLevel >= kDialogKeyboardAvoidDistanceApiLevel) {
+        ArkUI_NativeDialogAPI_2 *dialogApi = nullptr;
+        OH_ArkUI_GetModuleInterface(ARKUI_NATIVE_DIALOG, ArkUI_NativeDialogAPI_2, dialogApi);
+        if (dialogApi != nullptr && dialogApi->setKeyboardAvoidDistance != nullptr) {
+            dialogApi->setKeyboardAvoidDistance(dialogNode, 0, ARKUI_LENGTH_METRIC_UNIT_VP);
+        }
+    }
+}
 
 bool KRModalView::SetProp(const std::string &prop_key, const KRAnyValue &prop_value,
                           const KRRenderCallback event_call_back) {
@@ -63,6 +93,7 @@ void KRModalView::DidMoveToParentView() {
             kuikly::util::GetDialogNodeApi()->setAutoCancel(dialogNode, false);
             kuikly::util::GetDialogNodeApi()->setContentAlignment(dialogNode, ARKUI_ALIGNMENT_TOP_START, 0, 0);
             kuikly::util::GetDialogNodeApi()->setContent(dialogNode, strongSelf->GetNode());
+            MatchDialogContentToDialogBounds(dialogNode);
             if (kuikly::util::GetDialogNodeApi()->registerOnWillDismissWithUserData) {
                 kuikly::util::GetDialogNodeApi()->registerOnWillDismissWithUserData(
                     strongSelf->dialogNode_, dialogContext, [](ArkUI_DialogDismissEvent *event) {

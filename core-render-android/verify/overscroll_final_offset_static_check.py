@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Narrow static verification for OverScrollHandler.getFinalOffset()."""
+"""Static source-shape check for OverScrollHandler.getFinalOffset().
+
+This is not a JVM unit test, is not wired into Gradle or CI, and does not
+execute the Kotlin implementation. It only guards the reviewed branch shape.
+"""
 
 from pathlib import Path
 import sys
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 LIST_DIR = REPO_ROOT / "core-render-android/src/main/java/com/tencent/kuikly/core/render/android/expand/component/list"
 HANDLER = LIST_DIR / "OverScrollHandler.kt"
 RECYCLER = LIST_DIR / "KRRecyclerView.kt"

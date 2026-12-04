@@ -53,11 +53,18 @@ import com.tencent.kuikly.core.render.android.scheduler.KuiklyRenderCoreTask
 import com.tencent.kuikly.core.render.android.scheduler.KuiklyRenderCoreUIScheduler
 import com.tencent.tdf.module.TDFBaseModule
 import org.json.JSONObject
+import java.lang.ref.WeakReference
 import java.util.Locale
 
 class KuiklyRenderCore(
     private var contextHandler: IKuiklyRenderContextHandler? = null
 ) : IKuiklyRenderCore {
+
+    /**
+     * 页面是否已销毁
+     */
+    @Volatile
+    private var isDestroyed = false
 
     /**
      * 代表KTV页面唯一的id
@@ -172,6 +179,7 @@ class KuiklyRenderCore(
 
     override fun destroy() {
         val destroyTracer = KuiklyRenderTracer("KuiklyRenderCore.destroy")
+        isDestroyed = true
         renderLayerHandler?.willDealloc()
         performOnContextQueue {
             val destroyCallKotlinTracer = KuiklyRenderTracer("KuiklyRenderCore.destroy.performOnContextQueue")
@@ -594,15 +602,25 @@ class KuiklyRenderCore(
     }
 
     private fun setTimeout(method: KuiklyRenderNativeMethod, args: List<Any?>): Any? {
-        performOnContextQueue(args.secondArg()) {
-            contextHandler?.call(
+        if (isDestroyed) {
+            return null
+        }
+        val delayMs = args.secondArg<Float>().toLong()
+        val callbackId = args.thirdArg<Any?>()
+        val coreRef = WeakReference(this)
+        KuiklyRenderCoreContextScheduler.scheduleTask(delayMs, Runnable {
+            val core = coreRef.get() ?: return@Runnable
+            if (core.isDestroyed) {
+                return@Runnable
+            }
+            core.contextHandler?.call(
                 KuiklyRenderContextMethod.KuiklyRenderContextMethodFireCallback,
                 listOf(
-                    instanceId,
-                    args.thirdArg()
+                    core.instanceId,
+                    callbackId
                 )
             )
-        }
+        })
         return null
     }
 

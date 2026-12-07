@@ -289,7 +289,7 @@ class KuiklyPath : Path {
             val discriminant = b * b - 4f * a * c
             if (discriminant < 0f) return
             val root = sqrt(discriminant)
-            // 稳定写法：a 很小时 (−b ± root) 会出现相消误差，改用 q 之后两式都是同号相加/相除。
+            // 稳定写法：a 很小时 (-b ± root) 会出现相消误差，q 用同号相加避免丢精度。
             val q = -0.5f * (b + (if (b >= 0f) root else -root))
             if (q == 0f) return
             val t1 = q / a

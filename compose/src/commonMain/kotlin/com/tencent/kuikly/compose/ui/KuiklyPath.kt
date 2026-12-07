@@ -517,19 +517,21 @@ class KuiklyPath : Path {
     }
 
     override fun addRect(rect: Rect) {
-        val originalX = currentX
-        val originalY = currentY
+        val startX = (rect.left + rect.right) * 0.5f // 从顶边中点开始画，避免strokeJoin问题
+        val startY = rect.top
+        this.startX = startX
+        this.startY = startY
+        currentX = startX
+        currentY = startY
         bounds.expandRect(rect)
         ops += {
-            val startX = (rect.left + rect.right) * 0.5f // 从顶边中点开始画，避免strokeJoin问题
-            moveTo((offsetX + startX) / densityValue, (offsetY + rect.top) / densityValue)
+            moveTo((offsetX + startX) / densityValue, (offsetY + startY) / densityValue)
             lineTo((offsetX + rect.right) / densityValue, (offsetY + rect.top) / densityValue)
             lineTo((offsetX + rect.right) / densityValue, (offsetY + rect.bottom) / densityValue)
             lineTo((offsetX + rect.left) / densityValue, (offsetY + rect.bottom) / densityValue)
             lineTo((offsetX + rect.left) / densityValue, (offsetY + rect.top) / densityValue)
-            lineTo((offsetX + startX) / densityValue, (offsetY + rect.top) / densityValue)
-            // move back to the original position
-            moveTo((offsetX + originalX) / densityValue, (offsetY + originalY) / densityValue)
+            lineTo((offsetX + startX) / densityValue, (offsetY + startY) / densityValue)
+            closePath()
         }
     }
 
@@ -542,14 +544,17 @@ class KuiklyPath : Path {
     )
 
     override fun addArc(oval: Rect, startAngleDegrees: Float, sweepAngleDegrees: Float) {
-        val originalX = currentX
-        val originalY = currentY
         val radiusX = oval.width * 0.5f
         val radiusY = oval.height * 0.5f
         val center = oval.center
+        val startPoint = center + pointOfArc(radiusX, radiusY, startAngleDegrees)
+        val endPoint = center + pointOfArc(radiusX, radiusY, startAngleDegrees + sweepAngleDegrees)
+        startX = startPoint.x
+        startY = startPoint.y
+        currentX = endPoint.x
+        currentY = endPoint.y
         bounds.expandArc(oval, startAngleDegrees, sweepAngleDegrees)
         if ((radiusX - radiusY).isZero()) {
-            val startPoint = center + pointOfArc(radiusX, radiusY, startAngleDegrees)
             ops += {
                 moveTo(
                     (offsetX + startPoint.x) / densityValue,
@@ -562,7 +567,6 @@ class KuiklyPath : Path {
                     startAngleDegrees,
                     sweepAngleDegrees
                 )
-                moveTo((offsetX + originalX) / densityValue, (offsetY + originalY) / densityValue)
             }
         } else {
             ops += {
@@ -575,23 +579,26 @@ class KuiklyPath : Path {
                     sweepAngleDegrees,
                     true
                 )
-                moveTo((offsetX + originalX) / densityValue, (offsetY + originalY) / densityValue)
             }
         }
     }
 
     override fun addRoundRect(roundRect: RoundRect) {
-        val originalX = currentX
-        val originalY = currentY
         val topLeftRadius = roundRect.topLeftCornerRadius.radius
         val topRightRadius = roundRect.topRightCornerRadius.radius
         val bottomRightRadius = roundRect.bottomRightCornerRadius.radius
         val bottomLeftRadius = roundRect.bottomLeftCornerRadius.radius
+        val startX = roundRect.left
+        val startY = roundRect.top + topLeftRadius
+        this.startX = startX
+        this.startY = startY
+        currentX = startX
+        currentY = startY
         bounds.expandRect(roundRect.boundingRect)
         ops += {
             moveTo(
-                (offsetX + roundRect.left) / densityValue,
-                (offsetY + roundRect.top + topLeftRadius) / densityValue
+                (offsetX + startX) / densityValue,
+                (offsetY + startY) / densityValue
             )
             arc(
                 (offsetX + roundRect.left + topLeftRadius) / densityValue,
@@ -638,10 +645,10 @@ class KuiklyPath : Path {
                 false
             )
             lineTo(
-                (offsetX + roundRect.left) / densityValue,
-                (offsetY + roundRect.top + topLeftRadius) / densityValue
+                (offsetX + startX) / densityValue,
+                (offsetY + startY) / densityValue
             )
-            moveTo((offsetX + originalX) / densityValue, (offsetY + originalY) / densityValue)
+            closePath()
         }
     }
 
@@ -649,8 +656,11 @@ class KuiklyPath : Path {
         if (path !is KuiklyPath) {
             throw IllegalArgumentException("require KuiklyPath, but got ${path::class.simpleName}")
         }
-        val originalX = currentX
-        val originalY = currentY
+        if (path.isEmpty) return
+        startX = path.startX + offset.x
+        startY = path.startY + offset.y
+        currentX = path.currentX + offset.x
+        currentY = path.currentY + offset.y
         bounds.expandRect(path.getBounds().translate(offset))
         ops += {
             // offset the path
@@ -660,8 +670,7 @@ class KuiklyPath : Path {
             path.draw(this, densityValue)
             // restore the path
             path.offsetX -= offsetX + offset.x
-            path.offsetY -= offsetX + offset.y
-            moveTo((offsetX + originalX) / densityValue, (offsetY + originalY) / densityValue)
+            path.offsetY -= offsetY + offset.y
         }
     }
 

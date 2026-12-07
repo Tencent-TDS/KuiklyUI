@@ -19,13 +19,15 @@
 
 
 - (NSCalendar *)localCalendar {
-    return [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
+    NSCalendar *calendar = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
+    calendar.timeZone = [NSTimeZone localTimeZone];
+    return calendar;
 }
 
 - (NSDate *)dateFromString:(NSString *)dateString format:(NSString *)format {
     NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
     formatter.locale = [[NSLocale alloc] initWithLocaleIdentifier:@"en_US_POSIX"];
-    formatter.timeZone = [NSTimeZone defaultTimeZone];
+    formatter.timeZone = [NSTimeZone localTimeZone];
     formatter.dateFormat = format;
     return [formatter dateFromString:dateString];
 }
@@ -33,7 +35,7 @@
 - (NSString *)stringFromDate:(NSDate *)date format:(NSString *)format {
     NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
     formatter.locale = [[NSLocale alloc] initWithLocaleIdentifier:@"en_US_POSIX"];
-    formatter.timeZone = [NSTimeZone defaultTimeZone];
+    formatter.timeZone = [NSTimeZone localTimeZone];
     formatter.dateFormat = format;
     return [formatter stringFromDate:date];
 }
@@ -230,7 +232,7 @@
     NSDictionary *params = [args[KR_PARAM_KEY] kr_stringToDictionary];
     NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
     formatter.locale = [[NSLocale alloc] initWithLocaleIdentifier:@"en_US_POSIX"];
-    formatter.timeZone = [NSTimeZone defaultTimeZone];
+    formatter.timeZone = [NSTimeZone localTimeZone];
     formatter.dateFormat = params[@"format"];
     NSTimeInterval mills = [params[@"timeMillis"] integerValue] / 1000.0;
     NSDate *date = mills == 0 ? [NSDate date] :  [NSDate dateWithTimeIntervalSince1970:mills];

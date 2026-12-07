@@ -15,7 +15,11 @@
 
 package com.tencent.kuikly.compose.ui
 
+import com.tencent.kuikly.compose.ui.geometry.CornerRadius
 import com.tencent.kuikly.compose.ui.geometry.Offset
+import com.tencent.kuikly.compose.ui.geometry.Rect
+import com.tencent.kuikly.compose.ui.geometry.RoundRect
+import com.tencent.kuikly.core.views.PathApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -194,6 +198,118 @@ class KuiklyPathBoundsTest {
         assertEquals(0f, bounds.top)
         assertEquals(100f, bounds.right)
         assertEquals(100f, bounds.bottom)
+    }
+
+    @Test
+    fun addRectLeavesPenAtTopCenterAndClosesSubpath() {
+        val path = KuiklyPath()
+        path.moveTo(0f, 0f)
+        path.addRect(Rect(10f, 100f, 30f, 120f))
+        // addRect 停在顶边中点 (20, 100)，后续曲线以此为 p0，峰值 150
+        path.quadraticBezierTo(60f, 200f, 100f, 100f)
+
+        assertEquals(150f, path.getBounds().bottom, 0.01f)
+
+        val recorder = RecordingPathApi()
+        path.draw(recorder, 1f)
+        assertTrue("closePath" in recorder.calls, "addRect should close its subpath: ${recorder.calls}")
+        assertTrue(
+            "moveTo(0.0,0.0)" !in recorder.calls.drop(1),
+            "addRect must not move back to original position: ${recorder.calls}"
+        )
+    }
+
+    @Test
+    fun addArcLeavesPenAtArcEndAndStartAtArcBeginning() {
+        val path = KuiklyPath()
+        path.moveTo(0f, 0f)
+        // 圆心 (20, 100)、半径 10：0° -> 90° 起点 (30, 100)，终点 (20, 110)
+        path.addArc(Rect(10f, 90f, 30f, 110f), 0f, 90f)
+        path.close()
+        // close 回到圆弧起点 (30, 100)，后续曲线峰值 150
+        path.quadraticBezierTo(65f, 200f, 100f, 100f)
+
+        assertEquals(150f, path.getBounds().bottom, 0.01f)
+    }
+
+    @Test
+    fun addRoundRectLeavesPenAtStartCornerAndClosesSubpath() {
+        val path = KuiklyPath()
+        path.moveTo(0f, 0f)
+        // 起笔点为 (left, top + topLeftRadius) = (10, 104)
+        path.addRoundRect(RoundRect(Rect(10f, 100f, 30f, 120f), CornerRadius(4f)))
+        path.quadraticBezierTo(55f, 204f, 100f, 104f)
+
+        assertEquals(154f, path.getBounds().bottom, 0.01f)
+    }
+
+    @Test
+    fun addPathPropagatesTranslatedPenAndRestoresChildOffset() {
+        val child = KuiklyPath().apply {
+            moveTo(5f, 10f)
+            lineTo(15f, 20f)
+        }
+        val parent = KuiklyPath()
+        parent.moveTo(0f, 0f)
+        // 子路径终点 (15, 20) 加上偏移 (10, 80) -> 当前点 (25, 100)
+        parent.addPath(child, Offset(10f, 80f))
+        parent.quadraticBezierTo(62.5f, 200f, 100f, 100f)
+
+        assertEquals(150f, parent.getBounds().bottom, 0.01f)
+
+        // 先画一次带自身 offset 的 parent，验证 child.offsetY 被正确恢复（旧实现写成了 -= offsetX + offset.y）
+        parent.translate(Offset(7f, 13f))
+        parent.draw(RecordingPathApi(), 1f)
+
+        val childRecorder = RecordingPathApi()
+        child.draw(childRecorder, 1f)
+        assertEquals(listOf("moveTo(5.0,10.0)", "lineTo(15.0,20.0)"), childRecorder.calls)
+    }
+
+    @Test
+    fun addEmptyPathDoesNotPolluteBoundsOrPen() {
+        val parent = KuiklyPath()
+        parent.moveTo(100f, 100f)
+        parent.lineTo(200f, 100f)
+        // 空路径 getBounds() 为 Rect.Zero；不应把 (0 + 50, 0 + 50) 扩进 parent.bounds，也不应改画笔位置
+        parent.addPath(KuiklyPath(), Offset(50f, 50f))
+        parent.quadraticBezierTo(150f, 200f, 100f, 100f)
+
+        val bounds = parent.getBounds()
+        assertEquals(100f, bounds.left, 0.01f)
+        assertEquals(100f, bounds.top, 0.01f)
+        assertEquals(200f, bounds.right, 0.01f)
+        assertEquals(150f, bounds.bottom, 0.01f)
+    }
+
+    private class RecordingPathApi : PathApi {
+        val calls = mutableListOf<String>()
+        override fun beginPath() { calls += "beginPath" }
+        override fun moveTo(x: Float, y: Float) { calls += "moveTo($x,$y)" }
+        override fun lineTo(x: Float, y: Float) { calls += "lineTo($x,$y)" }
+        override fun arc(
+            centerX: Float,
+            centerY: Float,
+            radius: Float,
+            startAngle: Float,
+            endAngle: Float,
+            counterclockwise: Boolean
+        ) { calls += "arc($centerX,$centerY,$radius)" }
+        override fun closePath() { calls += "closePath" }
+        override fun quadraticCurveTo(
+            controlPointX: Float,
+            controlPointY: Float,
+            pointX: Float,
+            pointY: Float
+        ) { calls += "quadTo($pointX,$pointY)" }
+        override fun bezierCurveTo(
+            controlPoint1X: Float,
+            controlPoint1Y: Float,
+            controlPoint2X: Float,
+            controlPoint2Y: Float,
+            pointX: Float,
+            pointY: Float
+        ) { calls += "cubicTo($pointX,$pointY)" }
     }
 
     private fun quadraticAt(p0: Float, p1: Float, p2: Float, t: Float): Float {

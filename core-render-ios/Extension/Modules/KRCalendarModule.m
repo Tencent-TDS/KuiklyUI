@@ -19,13 +19,13 @@
 
 
 - (NSCalendar *)localCalendar {
-    return [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierChinese];
+    return [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
 }
 
 - (NSDate *)dateFromString:(NSString *)dateString format:(NSString *)format {
     NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
     formatter.locale = [[NSLocale alloc] initWithLocaleIdentifier:@"en_US_POSIX"];
-    formatter.timeZone = [NSTimeZone timeZoneWithName:@"Asia/Shanghai"];
+    formatter.timeZone = [NSTimeZone defaultTimeZone];
     formatter.dateFormat = format;
     return [formatter dateFromString:dateString];
 }
@@ -33,7 +33,7 @@
 - (NSString *)stringFromDate:(NSDate *)date format:(NSString *)format {
     NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
     formatter.locale = [[NSLocale alloc] initWithLocaleIdentifier:@"en_US_POSIX"];
-    formatter.timeZone = [NSTimeZone timeZoneWithName:@"Asia/Shanghai"];
+    formatter.timeZone = [NSTimeZone defaultTimeZone];
     formatter.dateFormat = format;
     return [formatter stringFromDate:date];
 }
@@ -194,7 +194,7 @@
             return [self stringFromDate:date format:@"D"];
         }
         case 7: { // dayOfWeek
-            NSCalendar *calendar = [NSCalendar currentCalendar];
+            NSCalendar *calendar = self.localCalendar;
             NSDateComponents *components = [calendar components:NSCalendarUnitWeekday fromDate:date];
             NSInteger dayOfWeek = [components weekday];
             return [NSString stringWithFormat:@"%ld", (long)dayOfWeek];
@@ -230,7 +230,7 @@
     NSDictionary *params = [args[KR_PARAM_KEY] kr_stringToDictionary];
     NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
     formatter.locale = [[NSLocale alloc] initWithLocaleIdentifier:@"en_US_POSIX"];
-    formatter.timeZone = [NSTimeZone timeZoneWithName:@"Asia/Shanghai"];
+    formatter.timeZone = [NSTimeZone defaultTimeZone];
     formatter.dateFormat = params[@"format"];
     NSTimeInterval mills = [params[@"timeMillis"] integerValue] / 1000.0;
     NSDate *date = mills == 0 ? [NSDate date] :  [NSDate dateWithTimeIntervalSince1970:mills];

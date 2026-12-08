@@ -16,8 +16,6 @@
 package com.tencent.kuikly.core.render.android.core
 
 import android.graphics.RectF
-import android.os.Handler
-import android.os.Looper
 import android.util.SizeF
 import android.util.SparseArray
 import android.view.View
@@ -191,12 +189,13 @@ class KuiklyRenderCore(
             )
             contextHandler?.destroy()
             destroyCallKotlinTracer.end()
-            Handler(Looper.getMainLooper()).post {
+            // 插入到队尾，等待UI线程任务执行完成
+            uiScheduler?.scheduleTask {
                 renderLayerHandler?.onDestroy()
+                uiScheduler?.destroy()
+                destroyTracer.end()
             }
         }
-        uiScheduler?.destroy()
-        destroyTracer.end()
     }
 
     override fun syncFlushAllRenderTasks() {

@@ -194,7 +194,7 @@ class KuiklyRenderCore(
                 renderLayerHandler?.onDestroy()
                 uiScheduler?.destroy()
                 destroyTracer.end()
-            }
+            } // end task
         }
     }
 

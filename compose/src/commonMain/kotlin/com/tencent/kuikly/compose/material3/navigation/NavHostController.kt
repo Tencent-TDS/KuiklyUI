@@ -282,21 +282,18 @@ class NavHostController internal constructor() {
             }
         }
 
-        val entry = createEntry(destination, args)
-        entry.route = resolvedRoute
-
-        // Handle launchSingleTop: only deduplicate if the current top is the same destination
+        // Handle launchSingleTop: reuse the top entry if it matches the same destination
         if (options.launchSingleTop) {
             val topEntry = backStack.lastOrNull()
             if (topEntry != null && topEntry.destination.route == destination.route) {
-                // Destroy the old entry before replacing
-                val oldEntry = backStack.removeAt(backStack.size - 1)
-                destroyEntry(oldEntry)
-                backStack.add(entry)
+                topEntry.updateArguments(args, resolvedRoute)
                 updateBackStackLifecycles()
                 return
             }
         }
+
+        val entry = createEntry(destination, args)
+        entry.route = resolvedRoute
 
         backStack.add(entry)
         updateBackStackLifecycles()
@@ -460,8 +457,8 @@ class NavHostController internal constructor() {
             // Pop to root
             if (inclusive) {
                 if (saveState && backStack.isNotEmpty()) {
-                    val currentDest = backStack.last().destination.route ?: ""
-                    savedStates[currentDest] = backStack.toList()
+                    val savedRoute = backStack.first().destination.route ?: ""
+                    savedStates.put(savedRoute, backStack.toList())?.forEach { destroyEntry(it) }
                 }
                 if (saveState) {
                     // Cap lifecycle at CREATED for saved entries
@@ -486,8 +483,8 @@ class NavHostController internal constructor() {
                 backStack.clear()
             } else if (backStack.size > 1) {
                 if (saveState) {
-                    val currentDest = backStack.last().destination.route ?: ""
-                    savedStates[currentDest] = backStack.drop(1).toList()
+                    val savedRoute = backStack[1].destination.route ?: ""
+                    savedStates.put(savedRoute, backStack.drop(1).toList())?.forEach { destroyEntry(it) }
                 }
                 while (backStack.size > 1) {
                     val poppedEntry = backStack.removeAt(backStack.size - 1)
@@ -520,8 +517,9 @@ class NavHostController internal constructor() {
         val removeFrom = if (inclusive) targetIndex else targetIndex + 1
 
         if (saveState && backStack.size > removeFrom) {
-            val topDest = backStack.last().destination.route ?: ""
-            savedStates[topDest] = backStack.subList(removeFrom, backStack.size).toList()
+            val savedRoute = backStack[removeFrom].destination.route ?: ""
+            savedStates.put(savedRoute, backStack.subList(removeFrom, backStack.size).toList())
+                ?.forEach { destroyEntry(it) }
         }
 
         // Pop entries and update DialogNavigator's backStack
@@ -685,6 +683,22 @@ class NavHostController internal constructor() {
             destroyEntry(entry)
         }
         updateBackStackLifecycles()
+    }
+
+    internal fun isEntryRetained(entryId: String): Boolean {
+        return backStack.any { it.id == entryId } ||
+            transitionsInProgress.any { it.id == entryId } ||
+            savedStates.values.any { entries -> entries.any { it.id == entryId } }
+    }
+
+    internal fun retainedEntryIds(): Set<String> {
+        val ids = mutableSetOf<String>()
+        backStack.forEach { ids.add(it.id) }
+        transitionsInProgress.forEach { ids.add(it.id) }
+        savedStates.values.forEach { entries ->
+            entries.forEach { ids.add(it.id) }
+        }
+        return ids
     }
 
     /**

@@ -3,6 +3,8 @@
  * available.
  * Copyright (C) 2025 Tencent. All rights reserved.
  * Licensed under the License of KuiklyUI;
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
  * https://github.com/Tencent-TDS/KuiklyUI/blob/main/LICENSE
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -35,7 +37,9 @@ import com.tencent.kuikly.demo.pages.demo.base.NavBar
  * 取整会把"占位区纵坐标 + 高度"放大到略大于 RichText 高度（例如 1 + 18 > 18.91），
  * 此时不能据此判定占位区超出 RichText 而隐藏图标。
  *
- * 每个用例都写明了预期效果，方便在 Android、iOS 和 OHOS 上对比。
+ * 用例 4 用于确认：放宽越界判断后，被截断行里的图标仍然会被隐藏。
+ *
+ * 每个用例都写明了预期效果，方便在 Android、iOS、OHOS、H5 和小程序上对比。
  */
 @Page("RichTextImageSpanRepro")
 internal class RichTextImageSpanReproPage : BasePager() {
@@ -118,6 +122,34 @@ internal class RichTextImageSpanReproPage : BasePager() {
                     Span {
                         text("retry")
                         color(Color(0xFF1E88E5))
+                    }
+                }
+
+                caption(
+                    "4. Truncation: fixed height of two lines, with icons on line 1 and line 3. " +
+                        "Expected: the icon on line 1 is shown; the icon on line 3 is hidden."
+                )
+                RichText {
+                    attr {
+                        fontSize(16f)
+                        lineHeight(20f)
+                        height(40f)
+                    }
+                    ImageSpan {
+                        size(ICON_SIZE, ICON_SIZE)
+                        marginRight(6f)
+                        src(ImageUri.pageAssets("error.png"))
+                    }
+                    Span {
+                        text("Line 1\nLine 2\n")
+                    }
+                    ImageSpan {
+                        size(ICON_SIZE, ICON_SIZE)
+                        marginRight(6f)
+                        src(ImageUri.pageAssets("error.png"))
+                    }
+                    Span {
+                        text("Line 3\nLine 4")
                     }
                 }
             }

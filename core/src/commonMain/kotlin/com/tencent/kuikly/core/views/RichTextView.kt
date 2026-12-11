@@ -779,8 +779,10 @@ open class ImageSpan: PlaceholderSpan(), IImageAttr {
             richTextViewParent?.addChild(ImageView()) {
                 ctx.view = this
                 attr {
+                    // placeholderFrame 由 native 取整后回传, y 与 height 各自最多被放大 0.5,
+                    // 留 1vp 容差, 避免图标高度接近行高时被误判为超出 RichText 而不显示
                     val isWithinRichText = ctx.richTextFrame.height == 0f ||
-                        (ctx.placeholderFrame.y + ctx.placeholderFrame.height) <= ctx.richTextFrame.height
+                        (ctx.placeholderFrame.y + ctx.placeholderFrame.height) <= ctx.richTextFrame.height + 1f
                     visibility(ctx.placeholderFrame.width != 0f && ctx.placeholderFrame.height != 0f && isWithinRichText)
                     absolutePosition(
                         top = ctx.richTextFrame.y + ctx.placeholderFrame.y + ctx.verticalAlignOffset,

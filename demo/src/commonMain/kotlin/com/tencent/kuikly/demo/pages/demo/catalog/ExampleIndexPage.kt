@@ -132,6 +132,13 @@ internal class ExampleIndexPage : BasePager() {
         })
 
         itemList.add(ExampleItemData().apply {
+            avatarText = "IS"
+            titleText = "RichText ImageSpan"
+            subtitleText = "图标高度接近行高时，RichText 中的 ImageSpan 图标应正常显示"
+            declarativeExampleUrl = generateJumpUrl("RichTextImageSpanRepro")
+        })
+
+        itemList.add(ExampleItemData().apply {
             avatarText = "Sp"
             titleText = "Span Selection"
             subtitleText = "长按富文本 Span 整体选择，支持字符/WORD/句子/段落/SPAN 多种选择类型"

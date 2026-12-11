@@ -16,6 +16,9 @@
 
 package com.tencent.kuikly.compose.material3.navigation
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.tencent.kuikly.core.bundle.Bundle
 import com.tencent.kuikly.lifecycle.Lifecycle
 import com.tencent.kuikly.lifecycle.LifecycleOwner
@@ -56,11 +59,7 @@ class NavBackStackEntry(
      */
     @JvmField
     val destination: NavDestination,
-    /**
-     * The optional arguments sent to the destination
-     */
-    @JvmField
-    val arguments: Bundle? = null,
+    arguments: Bundle? = null,
     /**
      * The unique ID of this entry
      */
@@ -74,12 +73,30 @@ class NavBackStackEntry(
     @JvmField
     internal val sequenceNumber: Long = 0L
 ) : LifecycleOwner, ViewModelStoreOwner {
+    private var _arguments by mutableStateOf(arguments)
+
+    /**
+     * The optional arguments sent to the destination
+     */
+    val arguments: Bundle?
+        get() = _arguments
+
+    private var _route by mutableStateOf<String?>(null)
+
     /**
      * The route that was used to navigate to this destination.
      * This may include filled-in arguments, e.g., "detail/123".
      */
-    var route: String? = null
-        internal set
+    var route: String?
+        get() = _route
+        internal set(value) {
+            _route = value
+        }
+
+    internal fun updateArguments(newArguments: Bundle?, newRoute: String?) {
+        _arguments = newArguments
+        _route = newRoute
+    }
 
     /**
      * A [SavedStateHandle] for this back stack entry. This provides access to the saved state

@@ -192,19 +192,46 @@ void KRRichTextView::OnForegroundDraw(ArkUI_NodeCustomEvent *event) {
     auto *drawContext = OH_ArkUI_NodeCustomEvent_GetDrawContextInDraw(event);
     auto *drawingHandle = reinterpret_cast<OH_Drawing_Canvas *>(OH_ArkUI_DrawContext_GetCanvas(drawContext));
     auto frameWidth = GetFrame().width;
+    double dpi = KRConfig::GetDpi();
+    double frameWidthPx = static_cast<double>(frameWidth) * dpi;
+    double layoutMaxWidthPx = richTextShadow->MainThreadLayoutMaxWidthPx();
+
+    /*
+     * 有固定宽度 => viewwid = shadowwid => textwid <= viewwid = shadowwid => 无论是左对齐、居中、右对齐还是两端对齐 => 第一次布局就是正确的结果 => 不管 textwid 是多少什么都不用做，拦截多余的二次 relayout
+     * 无固定宽度 => textwid = viewwid <= shadowwid && 第一次布局的 wid 就是 shadowwid => 对于双端对齐需要 relayout => 此时的第一次布局字距是按 shadowwid 拉伸的，需按 viewwid 重排
+     * 无固定宽度 => textwid = viewwid <= shadowwid && 第一次布局的 wid 就是 shadowwid => 对于左对齐、右对齐、居中对齐 => 用偏移调整（LEFT 偏移为 0，CENTER/RIGHT 用 drawOffsetX 平移）
+     * 容器 width 动态变化 => 若变窄或为 JUSTIFY 则走 relayout；若仍放得下且为 LEFT/CENTER/RIGHT，则直接走偏移补偿
+     */
+    // 判断容器 width 相对上次 relayout 是否变化
+    bool frameWidthChanged = (last_draw_frame_width_ > 0 && fabs(last_draw_frame_width_ - frameWidth) > 0.01);
+    // 判断 typography 当前排版宽是否与最终 frameWidthPx 不一致（固定宽时两者相等为 false；也用于保证同一宽度只 relayout 一次）
+    bool layoutWidthMismatch = (layoutMaxWidthPx <= 0.0) || (fabs(layoutMaxWidthPx - frameWidthPx) > 0.5);
+    // 能否仅靠水平偏移解决（免 relayout）：容器宽度 >= 测量内容宽（无需重折行/省略）且对齐为 LEFT/CENTER/RIGHT
+    bool canSolveByOffsetX = (frameWidth >= textTypoSize.width - 1.0) &&
+                             (textAlign == TEXT_ALIGN_LEFT || textAlign == TEXT_ALIGN_CENTER || textAlign == TEXT_ALIGN_RIGHT);
+
     bool needReLayout = false;
-    if (last_draw_frame_width_ > 0 && fabs(last_draw_frame_width_ - frameWidth) > 0.01) {
-        needReLayout = true;
+    // 只有以下场景才进入 relayout（且同一 frameWidthPx 只排一次）：
+    // 1) 无固定宽的 JUSTIFY（layoutWidthMismatch 为真，如 1056 != 1008；固定宽 JUSTIFY 两者相等不会进入）
+    // 2) 容器比文本窄（frameWidth < textTypoSize.width - 1.0）或容器宽度动态变化且无法靠平移解决
+    if (!canSolveByOffsetX && layoutWidthMismatch) {
+        if (frameWidthChanged || textAlign == TEXT_ALIGN_JUSTIFY ||
+            frameWidth < textTypoSize.width - 1.0) {
+            needReLayout = true;
+        }
     }
-    if (fabs(textTypoSize.width - frameWidth) > 1 || textAlign != TEXT_ALIGN_LEFT) {
-        needReLayout = true;
-    }
+    double drawOffsetX = 0.0;
     if (needReLayout) {
-        auto dpi = KRConfig::GetDpi();
-        OH_Drawing_TypographyLayout(textTypo, frameWidth * dpi);
+        OH_Drawing_TypographyLayout(textTypo, frameWidthPx);
         last_draw_frame_width_ = frameWidth;
-        if (textAlign != TEXT_ALIGN_LEFT) {
-            richTextShadow->ResetTextAlign();
+        // 同步更新已排版宽度，使后续同宽度重绘自然收敛跳过 relayout；
+        // 不再调用 ResetTextAlign() 抹掉真实对齐方式，以保证容器后续变宽时偏移补偿或 JUSTIFY 仍能生效。
+        richTextShadow->UpdateMainThreadLayoutMaxWidthPx(frameWidthPx);
+    } else if (layoutMaxWidthPx > 0.0 && fabs(layoutMaxWidthPx - frameWidthPx) > 0.5) {
+        if (textAlign == TEXT_ALIGN_CENTER) {
+            drawOffsetX = (frameWidthPx - layoutMaxWidthPx) * 0.5;
+        } else if (textAlign == TEXT_ALIGN_RIGHT) {
+            drawOffsetX = frameWidthPx - layoutMaxWidthPx;
         }
     }
 
@@ -237,10 +264,10 @@ void KRRichTextView::OnForegroundDraw(ArkUI_NodeCustomEvent *event) {
 
             if(i + 1 == line_count && richTextShadow->DidExceedMaxLines()){
                 OH_Drawing_TextLine *truncated_text_line = OH_Drawing_TextLineCreateTruncatedLine(line, (frameWidth - line_break_margin_) * KRConfig::GetDpi(), ELLIPSIS_MODAL_TAIL, "...");
-                OH_Drawing_TextLinePaint( truncated_text_line, drawingHandle, 0, -drawOffsetY);
+                OH_Drawing_TextLinePaint( truncated_text_line, drawingHandle, drawOffsetX, -drawOffsetY);
                 OH_Drawing_DestroyTextLine(truncated_text_line);
             }else{
-                OH_Drawing_TextLinePaint( line, drawingHandle, 0, -drawOffsetY);
+                OH_Drawing_TextLinePaint( line, drawingHandle, drawOffsetX, -drawOffsetY);
             }
         }
         if(line_count > 0){
@@ -248,7 +275,7 @@ void KRRichTextView::OnForegroundDraw(ArkUI_NodeCustomEvent *event) {
         }
     }
     // fallback
-    OH_Drawing_TypographyPaint(textTypo, drawingHandle, 0, -drawOffsetY);
+    OH_Drawing_TypographyPaint(textTypo, drawingHandle, drawOffsetX, -drawOffsetY);
 
     // ===== Phase 4: 绘制由 PostProcessor("richtext") 产生的 image span =====
     // 时机：紧跟 OH_Drawing_TypographyPaint 之后；图片画在文字上层是预期效果——表情
@@ -307,8 +334,8 @@ void KRRichTextView::OnForegroundDraw(ArkUI_NodeCustomEvent *event) {
                 }
                 OH_Drawing_Rect *src = OH_Drawing_RectCreate(0, 0, static_cast<float>(img_w),
                                                               static_cast<float>(img_h));
-                OH_Drawing_Rect *dst = OH_Drawing_RectCreate(left, top - drawOffsetY,
-                                                              right, bottom - drawOffsetY);
+                OH_Drawing_Rect *dst = OH_Drawing_RectCreate(left + static_cast<float>(drawOffsetX), top - drawOffsetY,
+                                                              right + static_cast<float>(drawOffsetX), bottom - drawOffsetY);
                 OH_Drawing_CanvasDrawPixelMapRect(drawingHandle, draw_pm, src, dst, sampling);
                 OH_Drawing_RectDestroy(src);
                 OH_Drawing_RectDestroy(dst);

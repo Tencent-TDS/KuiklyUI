@@ -198,13 +198,15 @@ KRSchedulerTask KRRichTextShadow::TaskToMainQueueWhenWillSetShadowToView() {
     auto offsetX = context_thread_drawOffsetX_;
     auto measure_size = context_measure_size_;
     auto text_align = context_thread_text_align_;
-    return [self, typography, offsetY, offsetX, measure_size, text_align] {
+    auto layout_max_width_px = context_thread_layout_max_width_px_;
+    return [self, typography, offsetY, offsetX, measure_size, text_align, layout_max_width_px] {
         KRRichTextShadow *shadow = reinterpret_cast<KRRichTextShadow *>(self.get());
         shadow->SetMainThreadTypography(typography);
         shadow->main_thread_drawOffsetY_ = offsetY;
         shadow->main_thread_drawOffsetX_ = offsetX;
         shadow->main_thread_text_align_ = text_align;
         shadow->main_measure_size_ = measure_size;
+        shadow->main_thread_layout_max_width_px_ = layout_max_width_px;
     };
 }
 
@@ -745,6 +747,7 @@ OH_Drawing_Typography *KRRichTextShadow::BuildTextTypography(double constraint_w
     }
     double maxWidth = constraint_width * dpi;
     OH_Drawing_TypographyLayout(typography_raw, maxWidth);
+    context_thread_layout_max_width_px_ = maxWidth;
     did_exceed_max_lines_ = OH_Drawing_TypographyDidExceedMaxLines(typography_raw);
     // 获取文本布局结果的宽高
     auto height = std::ceil(OH_Drawing_TypographyGetHeight(typography_raw));
@@ -786,6 +789,7 @@ void KRRichTextShadow::ReleaseLastTypography() {
     context_thread_drawOffsetY_ = 0;
     context_thread_drawOffsetX_ = 0;
     context_thread_text_align_ = TEXT_ALIGN_LEFT;
+    context_thread_layout_max_width_px_ = 0.0;
     context_measure_size_ = KRSize(0, 0);
 }
 

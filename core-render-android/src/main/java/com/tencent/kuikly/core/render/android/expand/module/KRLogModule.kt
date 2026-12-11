@@ -25,6 +25,7 @@ import com.tencent.kuikly.core.render.android.scheduler.KRSubThreadTask
 import com.tencent.kuikly.core.render.android.scheduler.KuiklyRenderCoreContextScheduler
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Created by kam on 2023/6/30.
@@ -32,8 +33,12 @@ import java.util.Date
 
 class KRLogModule : KuiklyRenderBaseModule() {
 
+    // KLog is a synchronous module call, so every thread that logs runs addLogTask while the
+    // context thread drains the queue. Both sides take the lock, and the flag is atomic, so a
+    // pending task can neither be lost on an ArrayList resize nor be scheduled twice.
+    private val logTaskLock = Any()
     private var logTasks = arrayListOf<KRSubThreadTask>()
-    private var needSyncQueue = false
+    private val needSyncQueue = AtomicBoolean(false)
 
     private val asyncLogEnable by lazy {
         KuiklyRenderAdapterManager.krLogAdapter?.asyncLogEnable == true
@@ -55,18 +60,22 @@ class KRLogModule : KuiklyRenderBaseModule() {
     }
 
     private fun addLogTask(task: KRSubThreadTask) {
-        logTasks.add(task)
+        synchronized(logTaskLock) {
+            logTasks.add(task)
+        }
         setNeedSyncQueue()
     }
 
     // batch log on next run loop
     private fun setNeedSyncQueue() {
-        if (!needSyncQueue) {
-            needSyncQueue = true
+        if (needSyncQueue.compareAndSet(false, true)) {
             KuiklyRenderCoreContextScheduler.scheduleTask(1) {
-                needSyncQueue = false
-                val tasks = logTasks.toList()
-                logTasks = arrayListOf()
+                needSyncQueue.set(false)
+                val tasks = synchronized(logTaskLock) {
+                    val pending = logTasks
+                    logTasks = arrayListOf()
+                    pending
+                }
                 KRSubThreadScheduler.scheduleTask(0) {
                     tasks.forEach {
                         it()
@@ -118,7 +127,8 @@ class KRLogModule : KuiklyRenderBaseModule() {
     @SuppressLint("SimpleDateFormat")
     private fun logDateTime(): String {
         val date = Date(System.currentTimeMillis())
-        return formatter.format(date)
+        val format = formatter.get() ?: return ""
+        return format.format(date)
     }
 
     @SuppressLint("SimpleDateFormat")
@@ -127,8 +137,9 @@ class KRLogModule : KuiklyRenderBaseModule() {
         private const val METHOD_LOG_INFO = "logInfo"
         private const val METHOD_LOG_DEBUG = "logDebug"
         private const val METHOD_LOG_ERROR = "logError"
-        val formatter by lazy {
-            SimpleDateFormat("HH:mm.ss.SSS")
+        // SimpleDateFormat carries its own parsing state, so one instance per thread.
+        val formatter: ThreadLocal<SimpleDateFormat> by lazy {
+            ThreadLocal.withInitial { SimpleDateFormat("HH:mm.ss.SSS") }
         }
 
         fun tag(msg: String): String {

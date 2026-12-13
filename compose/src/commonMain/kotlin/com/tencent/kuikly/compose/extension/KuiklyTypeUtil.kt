@@ -25,6 +25,7 @@ import com.tencent.kuikly.compose.ui.unit.IntRect
 import com.tencent.kuikly.compose.ui.unit.IntSize
 import com.tencent.kuikly.core.base.Attr
 import com.tencent.kuikly.core.layout.Frame
+import com.tencent.kuikly.core.manager.PagerManager
 import com.tencent.kuikly.core.views.ScrollerView
 import kotlin.math.abs
 
@@ -74,7 +75,11 @@ fun shouldWrapShadowView(modifier: Modifier): Boolean {
 }
 
 fun Attr.scaleToDensity(density: Density, value: Float): Float {
-    return value * density.density / getPager().pagerDensity()
+    return value * density.density / pagerDensityOrSelf(density)
+}
+
+private fun Attr.pagerDensityOrSelf(density: Density): Float {
+    return PagerManager.getPagerOrNull(pagerId)?.pagerDensity() ?: density.density
 }
 
 private const val MAX_FIND_SCROLLER_VIEW_DEPTH = 2

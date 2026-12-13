@@ -75,6 +75,48 @@ NSString *const KRBGAttributeKey = @"KRBGAttributeKey";
 }
 
 
+#if TARGET_OS_IOS
+// TextKit 1 can truncate a nearly fitting line immediately after its first
+// character (e.g. CJK text ending in paired quotes). Confirm there is room
+// even for the next character and the ellipsis before falling back to UILabel.
+- (BOOL)kr_shouldDrawSingleLineWithUIKit:(CGFloat)width {
+    KRTextRender *render = self.textRender;
+    if (self.numberOfLines != 1 || render.maximumNumberOfLines != 1 ||
+        render.textContainer.lineBreakMode != NSLineBreakByTruncatingTail ||
+        render.lineBreakMargin != 0 || render.lineHeight != 0 ||
+        self.selectedRange.length || self.gestureRecognizers.count) {
+        return NO;
+    }
+    NSAttributedString *text = self.attributedText;
+    if (text.length < 3 || width <= 0) {
+        return NO;
+    }
+    NSLayoutManager *layout = render.layoutManager;
+    if (![layout glyphRangeForTextContainer:render.textContainer].length) {
+        return NO;
+    }
+    NSRange cut = [layout truncatedGlyphRangeInLineFragmentForGlyphAtIndex:0];
+    if (cut.location != 1 || NSMaxRange(cut) != layout.numberOfGlyphs) {
+        return NO;
+    }
+    NSRange run;
+    NSDictionary *attrs = [text attributesAtIndex:0 longestEffectiveRange:&run inRange:NSMakeRange(0, text.length)];
+    if (run.length != text.length || !attrs[NSFontAttributeName] || attrs[NSAttachmentAttributeName] ||
+        attrs[NSBaselineOffsetAttributeName] || attrs[KRBGAttributeKey] ||
+        attrs[KRHighlightAttributeKey] || [KRLabel kr_containsHardLineBreak:text]) {
+        return NO;
+    }
+    NSString *string = text.string;
+    NSRange first = [string rangeOfComposedCharacterSequenceAtIndex:0];
+    if (NSMaxRange(first) >= string.length || [layout characterIndexForGlyphAtIndex:cut.location] != NSMaxRange(first)) {
+        return NO;
+    }
+    NSRange second = [string rangeOfComposedCharacterSequenceAtIndex:NSMaxRange(first)];
+    NSString *prefix = [[string substringToIndex:NSMaxRange(second)] stringByAppendingString:@"…"];
+    return ceil([prefix sizeWithAttributes:attrs].width) <= width;
+}
+#endif
+
 - (void)drawTextInRect:(CGRect)rect {
     // 使用TextKit绘制文本
     // CoreText 测量修复：测量不再预建渲染树，渲染时（主线程）惰性构建，TextKit 对象生命周期收敛在主线程
@@ -86,6 +128,24 @@ NSString *const KRBGAttributeKey = @"KRBGAttributeKey";
         return;
     }
     self.textRender.size = rect.size;
+#if TARGET_OS_IOS
+    if ([self kr_shouldDrawSingleLineWithUIKit:rect.size.width]) {
+        CGFloat lineHeight = self.attributedText.hr_size.height;
+        if (lineHeight > 0) {
+            rect.size.height = MIN(rect.size.height, lineHeight);
+        }
+        // Assigning attributedText can reset UILabel's lineBreakMode to the
+        // paragraph style. Apply the renderer's mode last on a drawing-only label.
+        UILabel *label = [[UILabel alloc] initWithFrame:(CGRect){CGPointZero, rect.size}];
+        label.textColor = self.textColor;
+        label.textAlignment = self.textAlignment;
+        label.attributedText = self.attributedText;
+        label.numberOfLines = 1;
+        label.lineBreakMode = NSLineBreakByTruncatingTail;
+        [label drawTextInRect:rect];
+        return;
+    }
+#endif
     if (self.textRender.lineBreakMargin > 0 && self.textRender.isBreakLine) {
         CGSize size = self.textRender.size;
         UIBezierPath * bezierPath = [UIBezierPath bezierPathWithRect:CGRectMake(size.width - self.textRender.lineBreakMargin, size.height - 10, self.textRender.lineBreakMargin, 10)];

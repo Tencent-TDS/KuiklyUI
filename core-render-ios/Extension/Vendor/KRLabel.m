@@ -274,8 +274,8 @@ static CGFloat kr_lineWidthForTextKit(CTLineRef line, CGFloat lineWidth, NSAttri
         CGSize fontAdvance = CGSizeZero;
         CTFontGetAdvancesForGlyphs(font, kCTFontOrientationHorizontal, &glyph, &fontAdvance, 1);
         // CTRunGetAdvances 已计入 NSKernAttributeName（letterSpacing），对比与替换时需补回 kern，
-        // 避免把行尾字形的字间距误扣减导致单行尾部截断
-        id kernAttr = attrs[NSKernAttributeName] ?: attrs[(NSString *)kCTKernAttributeName];
+        // 避免把行尾字形的字间距误扣减导致尾部截断
+        id kernAttr = attrs[NSKernAttributeName];
         CGFloat kern = [kernAttr isKindOfClass:[NSNumber class]] ? (CGFloat)[kernAttr doubleValue] : 0;
         CGFloat expectedAdvance = fontAdvance.width + kern;
         if (expectedAdvance != shapedAdvance.width) {

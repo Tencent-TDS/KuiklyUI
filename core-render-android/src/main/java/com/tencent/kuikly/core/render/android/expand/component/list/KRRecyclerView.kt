@@ -2158,6 +2158,14 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
 
     fun isNestScrolling() = nestedScrollAxes != SCROLL_AXIS_NONE
 
+    internal fun canScrollContentHorizontally(direction: Int): Boolean {
+        return super.canScrollHorizontally(direction)
+    }
+
+    internal fun canScrollContentVertically(direction: Int): Boolean {
+        return super.canScrollVertically(direction)
+    }
+
     override fun canScrollHorizontally(direction: Int): Boolean {
         if (!scrollEnabled) {
             return false

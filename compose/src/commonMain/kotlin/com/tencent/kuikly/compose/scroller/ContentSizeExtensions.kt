@@ -27,6 +27,7 @@ import com.tencent.kuikly.compose.foundation.pager.PagerState
 import com.tencent.kuikly.compose.foundation.pager.ScrollViewOffsetAlignmentCancellation
 import com.tencent.kuikly.compose.foundation.pager.calculateNewMaxScrollOffset
 import com.tencent.kuikly.compose.foundation.pager.mainAxisViewportSize
+import com.tencent.kuikly.compose.gestures.KuiklyScrollInfo
 import com.tencent.kuikly.compose.scroller.ScrollableStateConstants.DEFAULT_CONTENT_SIZE
 import com.tencent.kuikly.compose.ui.unit.Dp
 import com.tencent.kuikly.compose.ui.unit.LayoutDirection
@@ -79,7 +80,7 @@ internal fun ScrollableState.calculateContentSize(): Int {
         // content frame is still a few pixels larger than the viewport. Those pixels
         // become a real scroll range, and the drag is reset because Compose is already
         // at the top. Clamp to the viewport so that range does not exist.
-        if (this is LazyListState && viewportSize > 0 && !canScrollForward && !canScrollBackward) {
+        if (this.isLazyListOrGrid() && viewportSize > 0 && !canScrollForward && !canScrollBackward) {
             exact = viewportSize
         }
         kuiklyInfo.realContentSize = exact
@@ -165,6 +166,9 @@ private fun ScrollableState.composeViewportMainAxisSize(): Int? {
 }
 
 private fun LazyListState.calculateLazyListContentSize(curOffset: Float): Int? {
+    if (layoutInfo.totalItemsCount == 0 && (composeViewportMainAxisSize() ?: 0) > 0) {
+        return 0
+    }
     val lastItem = layoutInfo.visibleItemsInfo.lastOrNull()
     return if (lastItem != null && lastItem.index == layoutInfo.totalItemsCount - 1) {
         (curOffset + lastItem.offset + lastItem.size).toInt()
@@ -196,6 +200,9 @@ private fun DrawerInternalPagerState.calculateDynamicPagerContentSize(curOffset:
 }
 
 private fun LazyGridState.calculateLazyGridContentSize(curOffset: Float): Int? {
+    if (layoutInfo.totalItemsCount == 0 && (composeViewportMainAxisSize() ?: 0) > 0) {
+        return 0
+    }
     val lastItem = layoutInfo.visibleItemsInfo.lastOrNull()
     return if (lastItem != null && lastItem.index == layoutInfo.totalItemsCount - 1) {
         if (layoutInfo.orientation == Orientation.Vertical) {
@@ -207,6 +214,9 @@ private fun LazyGridState.calculateLazyGridContentSize(curOffset: Float): Int? {
 }
 
 private fun LazyStaggeredGridState.calculateLazyStaggeredGridContentSize(curOffset: Float): Int? {
+    if (layoutInfo.totalItemsCount == 0 && (composeViewportMainAxisSize() ?: 0) > 0) {
+        return 0
+    }
     val lastItem = layoutInfo.visibleItemsInfo.lastOrNull()
     return if (lastItem != null && lastItem.index == layoutInfo.totalItemsCount - 1) {
         if (layoutInfo.orientation == Orientation.Vertical) {
@@ -234,6 +244,60 @@ private fun ScrollableState.isComposeAtTopForScrollSync(): Boolean {
         return firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0
     }
     return isAtTop()
+}
+
+/**
+ * Whether a positive native [offset] represents bottom bounce when content does not exceed
+ * the viewport, rather than a real scroll desync:
+ * 1. The platform supports native elastic overscroll bounce (`iOS`, `OHOS`, `macOS`).
+ * 2. Compose is already aligned at 0 ([composeOffset] <= 0f) and layout has a positive [viewportSize].
+ * 3. The exact content size is known ([realContentSize] != null) and does not exceed [viewportSize];
+ *    when [realContentSize] is null (unknown/stale) or larger than [viewportSize], native bounce
+ *    cannot return to 0 on its own and alignment must not be skipped.
+ * 4. [offset] exceeds the current native scroll range `max(0, currentContentSize - viewportSize)`,
+ *    confirming native itself cannot hold [offset] without bouncing back.
+ */
+internal fun isNativeBottomBounce(
+    offset: Int,
+    composeOffset: Float,
+    realContentSize: Int?,
+    currentContentSize: Int,
+    viewportSize: Int,
+    supportsBounce: Boolean,
+): Boolean {
+    if (!supportsBounce) return false
+    if (composeOffset > 0f || viewportSize <= 0) return false
+    if (realContentSize == null || realContentSize > viewportSize) return false
+    return offset > max(0, currentContentSize - viewportSize)
+}
+
+private fun KuiklyScrollInfo.shouldSkipAlignmentForBounce(offset: Int): Boolean =
+    isNativeBottomBounce(
+        offset = offset,
+        composeOffset = composeOffset,
+        realContentSize = realContentSize,
+        currentContentSize = currentContentSize,
+        viewportSize = viewportSize,
+        supportsBounce = pageData?.let { it.isIOS || it.isOhOs || it.isMacOS } == true,
+    )
+
+/**
+ * React to lazy item count changes during measure, invalidating exact content size and
+ * scheduling offset/contentSize realignment when items shrink or when non-initial items grow.
+ */
+internal fun ScrollableState.onItemCountChanged(newCount: Int) {
+    if (newCount < kuiklyInfo.cachedTotalItems) {
+        kuiklyInfo.offsetDirty = true
+        kuiklyInfo.clearExactContentSize()
+        tryExpandStartSizeNoScroll()
+    } else if (
+        newCount > kuiklyInfo.cachedTotalItems &&
+        (kuiklyInfo.cachedTotalItems > 0 || kuiklyInfo.realContentSize != null)
+    ) {
+        kuiklyInfo.clearExactContentSize()
+        tryExpandStartSizeNoScroll()
+    }
+    kuiklyInfo.cachedTotalItems = newCount
 }
 
 /**
@@ -320,10 +384,12 @@ internal fun ScrollableState.tryExpandStartSize(offset: Int, isScrolling: Boolea
         }
         kuiklyInfo.offsetDirty = true
         applyScrollViewOffsetDelta(delta)
-    } else if (offset > 0 && isComposeAtTopForScrollSync()) {
+    } else if (offset > 0 && isComposeAtTopForScrollSync() && !kuiklyInfo.shouldSkipAlignmentForBounce(offset)) {
         // compose 到顶了，但是scrollview没到顶
-        applyScrollViewOffsetDelta(-offset)
-        kuiklyInfo.offsetDirty = false
+        if (applyScrollViewOffsetDelta(-offset) == OffsetAlignmentResult.APPLIED) {
+            kuiklyInfo.offsetDirty = false
+            calculateAndUpdateContentSize()
+        }
     }
 }
 
@@ -352,10 +418,19 @@ internal fun ScrollableState.tryExpandStartSizeNoScroll(forceExpand: Boolean = f
                 }
                 applyScrollViewOffsetDelta(delta)
                 offsetDirty = true
-            } else if (contentOffset > 0 && isComposeAtTopForScrollSync()) {
+            } else if (
+                contentOffset > 0 &&
+                isComposeAtTopForScrollSync() &&
+                !shouldSkipAlignmentForBounce(contentOffset) &&
+                (forceExpand || scrollView?.isDragging != true)
+            ) {
                 // compose 到顶了，但是scrollview没到顶
-                applyScrollViewOffsetDelta(-contentOffset)
-                offsetDirty = false
+                if (applyScrollViewOffsetDelta(-contentOffset) == OffsetAlignmentResult.APPLIED) {
+                    offsetDirty = false
+                    // 对齐后内容可能已不足一屏，立即收缩 contentSize，
+                    // 否则原生仍按旧范围滚动，首次滚动回调时 contentSize 骤缩会造成跳动
+                    calculateAndUpdateContentSize()
+                }
             } else if (isAtTop() && realContentSize == null && lastItemVisible() && scrollView?.isDragging != true) {
                 // 更新当前的contentSize大小
                 currentContentSize = calculateContentSize()

@@ -24,6 +24,11 @@
 
 `AnnotatedString` 重载额外支持 `inlineContent` 参数，用于在文本中插入行内组合内容。
 
+::: warning 与官方 Jetpack Compose 的行为差异
+- **`softWrap = false`**：由于 Kuikly Compose 文本由三端原生排版引擎渲染（而非自绘 Canvas），测量与绘制共用容器宽度约束，因此 `softWrap = false` 时会通过下发 `numberOfLines = 1` 强制限制为单行显示（即使同时传入 `maxLines > 1` 或文本内含硬换行符 `\n`，也只展示 1 行）。
+- **`overflow`**：未设置值时三端的默认效果是 tail；并且 Android 暂且支持clip的效果；iOS与鸿蒙支持。
+:::
+
 **示例**
 
 ```kotlin

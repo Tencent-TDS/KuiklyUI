@@ -15,6 +15,9 @@
 
 #include "KRCanvasView.h"
 
+#include <cmath>
+#include <cstdlib>
+#include <deviceinfo.h>
 #include <multimedia/image_framework/image/pixelmap_native.h>
 #include <native_drawing/drawing_bitmap.h>
 #include <native_drawing/drawing_brush.h>
@@ -62,6 +65,7 @@ static constexpr std::string_view STROKE_TEXT = "strokeText";
 static constexpr std::string_view BEZIER_CURVE_TO = "bezierCurveTo";
 static constexpr std::string_view RESET = "reset";
 static constexpr std::string_view LINEAR_GRADIENT = "linear-gradient";
+static constexpr std::string_view RADIAL_GRADIENT = "radial-gradient";
 static constexpr std::string_view SAVE = "save";
 static constexpr std::string_view SAVE_LAYER = "saveLayer";
 static constexpr std::string_view RESTORE = "restore";
@@ -179,6 +183,14 @@ void KRCanvasView::SetLineDash(const std::string &params) {
     OH_Drawing_PathEffectDestroy(pathEffect);
 }
 
+constexpr int SHADER_EFFECT_DESTROY_API_LEVEL = 19;
+static void KRSafeCall_OH_Drawing_ShaderEffectDestroy(OH_Drawing_ShaderEffect *shaderEffect) {
+    // 同步 KRParagraph.cpp：OH_Drawing_ShaderEffectDestroy 在 API 13/17 上绘制阶段可能崩溃，API 19+ 正常释放
+    if (shaderEffect && OH_GetSdkApiVersion() >= SHADER_EFFECT_DESTROY_API_LEVEL) {
+        OH_Drawing_ShaderEffectDestroy(shaderEffect);
+    }
+}
+
 void processColorStops(const std::string &colorStopsStr, std::vector<uint32_t> &colors, std::vector<float> &locations) {
     std::vector<std::string> splits = kuikly::util::ConvertSplit(colorStopsStr, ",");
 
@@ -190,13 +202,22 @@ void processColorStops(const std::string &colorStopsStr, std::vector<uint32_t> &
         if (colorAndStop.size() < 2) {
             continue;
         }
+        char *endPtr = nullptr;
+        float stop = std::strtof(colorAndStop[1].c_str(), &endPtr);
+        if (endPtr == colorAndStop[1].c_str() || !std::isfinite(stop)) {
+            continue;
+        }
         colors.push_back(kuikly::util::ConvertToHexColor(colorAndStop[0]));
-        locations.push_back(std::stof(colorAndStop[1]));
+        locations.push_back(stop);
+    }
+    if (colors.size() == 1) {
+        colors.push_back(colors[0]);
+        locations = {0.0f, 1.0f};
     }
 }
 
-OH_Drawing_ShaderEffect *parseGradientStyle(const std::string &style) {
-    auto paramObj = kuikly::util::JSONObject::Parse(style.substr(LINEAR_GRADIENT.size()));
+OH_Drawing_ShaderEffect *parseGradientStyle(const std::string &style, std::string_view prefix) {
+    auto paramObj = kuikly::util::JSONObject::Parse(style.substr(prefix.size()));
     OH_Drawing_ShaderEffect *colorShaderEffect = nullptr;
     if (paramObj) {
         float x0 = paramObj->GetNumber("x0");
@@ -208,18 +229,45 @@ OH_Drawing_ShaderEffect *parseGradientStyle(const std::string &style) {
         std::vector<uint32_t> colors;
         std::vector<float> locations;
         processColorStops(colorStopsStr, colors, locations);
+        if (colors.empty()) {
+            return nullptr;
+        }
 
-        // 开始点
-        OH_Drawing_Point *startPt = OH_Drawing_PointCreate(x0, y0);
-        // 结束点
-        OH_Drawing_Point *endPt = OH_Drawing_PointCreate(x1, y1);
-        // 创建线性渐变着色器效果
-        colorShaderEffect = OH_Drawing_ShaderEffectCreateLinearGradient(startPt, endPt, colors.data(), locations.data(),
-                                                                        colors.size(), OH_Drawing_TileMode::CLAMP);
-        OH_Drawing_PointDestroy(startPt);
-        OH_Drawing_PointDestroy(endPt);
+        if (prefix == RADIAL_GRADIENT) {
+            float r0 = paramObj->GetNumber("r0");
+            float r1 = paramObj->GetNumber("r1");
+            if (!std::isfinite(x0) || !std::isfinite(y0) || !std::isfinite(r0) ||
+                !std::isfinite(x1) || !std::isfinite(y1) || !std::isfinite(r1) ||
+                r0 < 0 || r1 <= 0) {
+                return nullptr;
+            }
+            OH_Drawing_Point2D startPt = {x0, y0};
+            OH_Drawing_Point2D endPt = {x1, y1};
+            colorShaderEffect = OH_Drawing_ShaderEffectCreateTwoPointConicalGradient(
+                &startPt, r0, &endPt, r1, colors.data(), locations.data(),
+                colors.size(), OH_Drawing_TileMode::CLAMP, nullptr);
+        } else {
+            OH_Drawing_Point *startPt = OH_Drawing_PointCreate(x0, y0);
+            OH_Drawing_Point *endPt = OH_Drawing_PointCreate(x1, y1);
+            colorShaderEffect = OH_Drawing_ShaderEffectCreateLinearGradient(
+                startPt, endPt, colors.data(), locations.data(),
+                colors.size(), OH_Drawing_TileMode::CLAMP);
+            OH_Drawing_PointDestroy(startPt);
+            OH_Drawing_PointDestroy(endPt);
+        }
     }
     return colorShaderEffect;
+}
+
+std::string_view gradientPrefixOf(const std::string &style) {
+    std::string_view sv(style);
+    if (sv.substr(0, LINEAR_GRADIENT.size()) == LINEAR_GRADIENT) {
+        return LINEAR_GRADIENT;
+    }
+    if (sv.substr(0, RADIAL_GRADIENT.size()) == RADIAL_GRADIENT) {
+        return RADIAL_GRADIENT;
+    }
+    return {};
 }
 
 void KRCanvasView::SetStrokeStyle(const std::string &params) {
@@ -227,9 +275,18 @@ void KRCanvasView::SetStrokeStyle(const std::string &params) {
     if (paramObj) {
         const std::string style = paramObj->GetString("style");
         CreatePenIfNeeded();
-        if (style.substr(0, LINEAR_GRADIENT.size()) == LINEAR_GRADIENT) {
-            OH_Drawing_ShaderEffect *colorShaderEffect = parseGradientStyle(style);
-            OH_Drawing_PenSetShaderEffect(pen_, colorShaderEffect);
+        std::string_view gradientPrefix = gradientPrefixOf(style);
+        if (!gradientPrefix.empty()) {
+            OH_Drawing_ShaderEffect *colorShaderEffect = parseGradientStyle(style, gradientPrefix);
+            if (colorShaderEffect) {
+                OH_Drawing_PenSetColor(pen_, 0xFF000000);
+                OH_Drawing_PenSetShaderEffect(pen_, colorShaderEffect);
+                KRSafeCall_OH_Drawing_ShaderEffectDestroy(colorShaderEffect);
+            } else {
+                // 参数非法的渐变不应退化成上一次的纯色
+                OH_Drawing_PenSetShaderEffect(pen_, nullptr);
+                OH_Drawing_PenSetColor(pen_, 0x00000000);
+            }
         } else {
             OH_Drawing_PenSetShaderEffect(pen_, nullptr);
             OH_Drawing_PenSetColor(pen_, kuikly::util::ConvertToHexColor(style));
@@ -241,9 +298,17 @@ void KRCanvasView::SetFillStyle(const std::string &params) {
     if (paramObj) {
         const std::string style = paramObj->GetString("style");
         CreateBrushIfNeeded();
-        if (style.substr(0, LINEAR_GRADIENT.size()) == LINEAR_GRADIENT) {
-            OH_Drawing_ShaderEffect *colorShaderEffect = parseGradientStyle(style);
-            OH_Drawing_BrushSetShaderEffect(brush_, colorShaderEffect);
+        std::string_view gradientPrefix = gradientPrefixOf(style);
+        if (!gradientPrefix.empty()) {
+            OH_Drawing_ShaderEffect *colorShaderEffect = parseGradientStyle(style, gradientPrefix);
+            if (colorShaderEffect) {
+                OH_Drawing_BrushSetColor(brush_, 0xFF000000);
+                OH_Drawing_BrushSetShaderEffect(brush_, colorShaderEffect);
+                KRSafeCall_OH_Drawing_ShaderEffectDestroy(colorShaderEffect);
+            } else {
+                OH_Drawing_BrushSetShaderEffect(brush_, nullptr);
+                OH_Drawing_BrushSetColor(brush_, 0x00000000);
+            }
         } else {
             OH_Drawing_BrushSetShaderEffect(brush_, nullptr);
             kuikly::graphics::Color color = kuikly::graphics::Color::FromString(style);

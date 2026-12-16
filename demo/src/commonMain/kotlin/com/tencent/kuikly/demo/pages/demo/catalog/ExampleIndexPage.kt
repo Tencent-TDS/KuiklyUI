@@ -202,6 +202,13 @@ internal class ExampleIndexPage : BasePager() {
         })
 
         itemList.add(ExampleItemData().apply {
+            avatarText = "Ca"
+            titleText = "CanvasView 径向渐变"
+            subtitleText = "createRadialGradient + addColorStop，支持填充 / 描边 / 两圆渐变"
+            declarativeExampleUrl = generateJumpUrl("CanvasRadialGradientPage")
+        })
+
+        itemList.add(ExampleItemData().apply {
             avatarText = "Bu"
             titleText = "ButtonView"
             subtitleText = "Kuikly中的Button实际上是一个带有文字和背景颜色的View"

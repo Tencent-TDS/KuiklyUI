@@ -18,6 +18,7 @@ package com.tencent.kuikly.compose.ui.graphics
 
 import com.tencent.kuikly.compose.ui.text.style.modulate
 import com.tencent.kuikly.core.views.CanvasLinearGradient
+import com.tencent.kuikly.core.views.CanvasRadialGradient
 import kotlin.js.JsName
 
 /**
@@ -31,19 +32,32 @@ fun Paint(): Paint = KuiklyPaint()
 
 internal fun Paint.toKuiklyColor() = color.modulate(alpha).toKuiklyColor()
 
-internal fun Paint.toKuiklyLinearGradient(densityValue: Float) =
-    (shader as? LinearGradient)?.let { gradient ->
-        val canvasGradient = CanvasLinearGradient(
-            x0 = gradient.start.x / densityValue,
-            y0 = gradient.start.y / densityValue,
-            x1 = gradient.end.x / densityValue,
-            y1 = gradient.end.y / densityValue,
-        )
-        gradient.colorStops.forEach {
-            canvasGradient.addColorStop(it.stopIn01, it.color)
-        }
-        canvasGradient
+internal fun LinearGradient.toKuiklyLinearGradient(densityValue: Float): CanvasLinearGradient {
+    val canvasGradient = CanvasLinearGradient(
+        x0 = start.x / densityValue,
+        y0 = start.y / densityValue,
+        x1 = end.x / densityValue,
+        y1 = end.y / densityValue,
+    )
+    colorStops.forEach {
+        canvasGradient.addColorStop(it.stopIn01, it.color)
     }
+    return canvasGradient
+}
+
+/**
+ * Lowers [RadialGradient] to core canvas's two-circle gradient in density-independent units.
+ * Compose radial gradients have no start circle, so the start radius is 0 and concentric with end.
+ */
+internal fun RadialGradient.toKuiklyRadialGradient(densityValue: Float): CanvasRadialGradient {
+    val cx = center.x / densityValue
+    val cy = center.y / densityValue
+    val canvasGradient = CanvasRadialGradient(cx, cy, 0f, cx, cy, radius / densityValue)
+    colorStops.forEach {
+        canvasGradient.addColorStop(it.stopIn01, it.color)
+    }
+    return canvasGradient
+}
 
 class KuiklyPaint : Paint {
     override var alpha: Float = DefaultAlpha

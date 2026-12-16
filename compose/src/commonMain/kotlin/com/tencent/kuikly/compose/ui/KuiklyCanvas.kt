@@ -29,17 +29,16 @@ import com.tencent.kuikly.compose.ui.graphics.PaintingStyle
 import com.tencent.kuikly.compose.ui.graphics.Path
 import com.tencent.kuikly.compose.ui.graphics.PathEffect
 import com.tencent.kuikly.compose.ui.graphics.PointMode
-import com.tencent.kuikly.compose.ui.graphics.SolidColor
+import com.tencent.kuikly.compose.ui.graphics.RadialGradient
 import com.tencent.kuikly.compose.ui.graphics.StrokeCap
 import com.tencent.kuikly.compose.ui.graphics.toKuiklyColor
 import com.tencent.kuikly.compose.ui.graphics.toKuiklyLinearGradient
+import com.tencent.kuikly.compose.ui.graphics.toKuiklyRadialGradient
 import com.tencent.kuikly.compose.ui.unit.IntOffset
 import com.tencent.kuikly.compose.ui.unit.IntSize
 import com.tencent.kuikly.compose.ui.util.fastForEach
 import com.tencent.kuikly.core.base.DeclarativeBaseView
-import com.tencent.kuikly.core.base.RenderView
 import com.tencent.kuikly.core.views.CanvasContext
-import com.tencent.kuikly.core.views.CanvasLinearGradient
 import com.tencent.kuikly.core.views.CanvasView
 import com.tencent.kuikly.core.views.FontStyle
 import com.tencent.kuikly.core.views.FontWeight
@@ -60,24 +59,31 @@ internal data class KuiklyCanvasFont(
 internal class KuiklyCanvas : Canvas {
 
     private fun CanvasContext.fillOrStroke(paint: Paint) {
-        val linearGradient = paint.toKuiklyLinearGradient(densityValue)
         if (paint.style == PaintingStyle.Fill) {
-            if (linearGradient != null) {
-                fillStyle(linearGradient)
-            } else {
-                fillStyle(paint.toKuiklyColor())
-            }
+            applyPaintAsFill(paint)
             fill()
         } else {
-            if (linearGradient != null) {
-                strokeStyle(linearGradient)
-            } else {
-                strokeStyle(paint.toKuiklyColor())
-            }
+            applyPaintAsStroke(paint)
             lineWidth(paint.strokeWidth / densityValue)
             applyStrokeCap(paint.strokeCap)
             applyPathEffect(paint.pathEffect)
             stroke()
+        }
+    }
+
+    private fun CanvasContext.applyPaintAsFill(paint: Paint) {
+        when (val shader = paint.shader) {
+            is RadialGradient -> fillStyle(shader.toKuiklyRadialGradient(densityValue))
+            is LinearGradient -> fillStyle(shader.toKuiklyLinearGradient(densityValue))
+            else -> fillStyle(paint.toKuiklyColor())
+        }
+    }
+
+    private fun CanvasContext.applyPaintAsStroke(paint: Paint) {
+        when (val shader = paint.shader) {
+            is RadialGradient -> strokeStyle(shader.toKuiklyRadialGradient(densityValue))
+            is LinearGradient -> strokeStyle(shader.toKuiklyLinearGradient(densityValue))
+            else -> strokeStyle(paint.toKuiklyColor())
         }
     }
 
@@ -207,7 +213,7 @@ internal class KuiklyCanvas : Canvas {
             lineTo(p2.x / densityValue, p2.y / densityValue)
             // A line is always stroked, whatever the paint style says; honor the cap and
             // dash pattern carried by the paint like fillOrStroke does.
-            strokeStyle(paint.toKuiklyColor())
+            applyPaintAsStroke(paint)
             lineWidth(paint.strokeWidth / densityValue)
             applyStrokeCap(paint.strokeCap)
             applyPathEffect(paint.pathEffect)

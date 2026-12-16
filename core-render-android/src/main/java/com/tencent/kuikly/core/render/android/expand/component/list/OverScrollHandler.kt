@@ -361,17 +361,17 @@ internal class OverScrollHandler(
 
     fun isInStart(): Boolean {
         return if (isVertical) {
-            !recyclerView.canScrollVertically(DIRECTION_SCROLL_UP)
+            !recyclerView.canScrollContentVertically(DIRECTION_SCROLL_UP)
         } else {
-            !recyclerView.canScrollHorizontally(DIRECTION_SCROLL_UP)
+            !recyclerView.canScrollContentHorizontally(DIRECTION_SCROLL_UP)
         }
     }
 
     private fun isInEnd(): Boolean {
         return if (isVertical) {
-            !recyclerView.canScrollVertically(DIRECTION_SCROLL_DOWN)
+            !recyclerView.canScrollContentVertically(DIRECTION_SCROLL_DOWN)
         } else {
-            !recyclerView.canScrollHorizontally(DIRECTION_SCROLL_DOWN)
+            !recyclerView.canScrollContentHorizontally(DIRECTION_SCROLL_DOWN)
         }
     }
 

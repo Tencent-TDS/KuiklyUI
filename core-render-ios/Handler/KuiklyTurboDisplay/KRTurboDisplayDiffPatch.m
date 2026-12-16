@@ -117,6 +117,10 @@ static UIView *gBaseView = nil;
         if (!newValue) return NO;
         return [oldValue isEqual:newValue];
     }
+    // deepCopy 会产生不同 Shadow 实例，需按内容比对避免 Diff-DOM 误判更新
+    if ([oldValue isKindOfClass:[KRTurboDisplayShadow class]] && [newValue isKindOfClass:[KRTurboDisplayShadow class]]) {
+        return [oldValue isEqual:newValue];
+    }
     return oldValue == newValue;
 }
 
@@ -226,35 +230,64 @@ static UIView *gBaseView = nil;
  */
 + (BOOL)onlyUpdateWithTargetNodeTree:(KRTurboDisplayNode *)targetNodeTree
                         fromNodeTree:(KRTurboDisplayNode *)fromNodeTree
-                              config:(nonnull KRTurboDisplayConfig *)config {
+                              config:(nonnull KRTurboDisplayConfig *)config
+                           dirtyTags:(NSSet<NSNumber *> *)dirtyTags
+                 structuralDirtyTags:(NSSet<NSNumber *> *)structuralDirtyTags
+                   dirtyAncestorTags:(NSSet<NSNumber *> *)dirtyAncestorTags {
     // 当前节点不支持「Attr以及结构」的变化，直接返回
     if (!fromNodeTree.nodePersistentChangedEnable) {
         return NO;
     }
-    
+
+    NSNumber *tag = fromNodeTree.tag;
+    BOOL isSelfDirty = tag ? [dirtyTags containsObject:tag] : NO;
+    BOOL hasDirtyDescendant = tag ? [dirtyAncestorTags containsObject:tag] : NO;
+    // 剪枝：自身未脏且无脏后代的子树与快照完全一致，直接跳过
+    if (!isSelfDirty && !hasDirtyDescendant) {
+        return NO;
+    }
+
     BOOL hasUpdate = NO;
     // 业务开启是否捕捉 首屏的DOM结构变化
     BOOL isStructureAwareEnabled = [config isStructureAwareDiffDOMEnabled];
-    
-    // 默认条件：targetNodeTree 和 fromNodeTree 都不会为nil
-    if ([self canReuseNode:targetNodeTree newNode:fromNodeTree fromUpdateNode:YES]) {
-        // 更新「快照树」当前节点的属性
-        if ([self updateNodeWithTargetNode:targetNodeTree fromNode:fromNodeTree]) {
-            hasUpdate = YES;
+    BOOL isStructDirty = tag ? [structuralDirtyTags containsObject:tag] : NO;
+
+    // 仅当节点自身变脏时，才校验复用并同步自身属性
+    if (isSelfDirty) {
+        if ([self canReuseNode:targetNodeTree newNode:fromNodeTree fromUpdateNode:YES]) {
+            if ([self updateNodeWithTargetNode:targetNodeTree fromNode:fromNodeTree]) {
+                hasUpdate = YES;
+            }
+        } else {
+            if (isStructureAwareEnabled) {
+                // 新增：结构不同，全量替换「快照树」此位置节点的内容
+                [self structReplaceNodeContentWithTargetNode:targetNodeTree fromNode:fromNodeTree];
+                return YES;
+            }
+            // 旧模式：不可复用则不更新（保持原有行为）
+            return NO;
         }
-        
-        BOOL targetNodeHasChild = targetNodeTree.hasChild;
-        BOOL fromNodeHasChild = fromNodeTree.hasChild;
-        
+    }
+
+    // 既无子节点结构变更也无脏后代，无需继续下钻子树
+    if (!isStructDirty && !hasDirtyDescendant) {
+        return hasUpdate;
+    }
+
+    BOOL targetNodeHasChild = targetNodeTree.hasChild;
+    BOOL fromNodeHasChild = fromNodeTree.hasChild;
+
+    // 父节点发生结构变更（增删子节点/重排/scrollIndex），按结构模式更新 children
+    if (isStructDirty) {
         if (targetNodeHasChild && fromNodeHasChild) {
             if (isStructureAwareEnabled) {
                 // 新增：更新「快照树」当前节点的children（支持结构变化），目的在于确保 「快照树」从根节点开始每层都和「真实树」结构一致，节点的tag也全部一致 => 直接扭正「快照树」的异常节点
-                if ([self structUpdateChildrenWithTargetNode:targetNodeTree fromNode:fromNodeTree config:config]) {
+                if ([self structUpdateChildrenWithTargetNode:targetNodeTree fromNode:fromNodeTree config:config dirtyTags:dirtyTags structuralDirtyTags:structuralDirtyTags dirtyAncestorTags:dirtyAncestorTags]) {
                     hasUpdate = YES;
                 }
             } else {
                 // 仅递归更新已有的子节点属性，不处理结构变化，使用的原始逻辑
-                if ([self legacyUpdateChildrenWithTargetNode:targetNodeTree fromNode:fromNodeTree config:config]) {
+                if ([self legacyUpdateChildrenWithTargetNode:targetNodeTree fromNode:fromNodeTree config:config dirtyTags:dirtyTags structuralDirtyTags:structuralDirtyTags dirtyAncestorTags:dirtyAncestorTags]) {
                     hasUpdate = YES;
                 }
             }
@@ -275,13 +308,41 @@ static UIView *gBaseView = nil;
                 hasUpdate = YES;
             }
         }
-    } else {
-        if (isStructureAwareEnabled) {
-            // 新增：结构不同，全量替换「快照树」此位置节点的内容
-            [self structReplaceNodeContentWithTargetNode:targetNodeTree fromNode:fromNodeTree];
-            hasUpdate = YES;
+    // 仅后代有脏节点时，跳过无关兄弟节点并直接按 tag 匹配下钻脏分支
+    } else if (hasDirtyDescendant && targetNodeHasChild && fromNodeHasChild) {
+        if (!isStructureAwareEnabled && [targetNodeTree.viewName isEqualToString:SCROLL_VIEW]) {
+            if ([self legacyUpdateChildrenWithTargetNode:targetNodeTree fromNode:fromNodeTree config:config dirtyTags:dirtyTags structuralDirtyTags:structuralDirtyTags dirtyAncestorTags:dirtyAncestorTags]) {
+                hasUpdate = YES;
+            }
+        } else {
+            NSArray<KRTurboDisplayNode *> *targetChildren = targetNodeTree.children;
+            NSArray<KRTurboDisplayNode *> *fromChildren = fromNodeTree.children;
+            NSUInteger targetCount = targetChildren.count;
+            NSMutableDictionary<NSNumber *, KRTurboDisplayNode *> *targetMap = nil;
+            for (NSUInteger i = 0; i < fromChildren.count; i++) {
+                KRTurboDisplayNode *fromChild = fromChildren[i];
+                NSNumber *childTag = fromChild.tag;
+                if (!childTag || (![dirtyTags containsObject:childTag] && ![dirtyAncestorTags containsObject:childTag])) {
+                    continue;
+                }
+                // 优先同下标 O(1) 命中目标子节点，失配时再懒建 tag 索引兜底
+                KRTurboDisplayNode *targetChild = nil;
+                if (i < targetCount && [targetChildren[i].tag isEqual:childTag]) {
+                    targetChild = targetChildren[i];
+                } else {
+                    if (!targetMap) {
+                        targetMap = [NSMutableDictionary dictionaryWithCapacity:targetCount];
+                        for (KRTurboDisplayNode *tc in targetChildren) {
+                            if (tc.tag) targetMap[tc.tag] = tc;
+                        }
+                    }
+                    targetChild = targetMap[childTag];
+                }
+                if (targetChild && [self onlyUpdateWithTargetNodeTree:targetChild fromNodeTree:fromChild config:config dirtyTags:dirtyTags structuralDirtyTags:structuralDirtyTags dirtyAncestorTags:dirtyAncestorTags]) {
+                    hasUpdate = YES;
+                }
+            }
         }
-        // 旧模式：不可复用则不更新（保持原有行为）
     }
     return hasUpdate;
 }
@@ -291,7 +352,10 @@ static UIView *gBaseView = nil;
  */
 + (BOOL)legacyUpdateChildrenWithTargetNode:(KRTurboDisplayNode *)targetNode
                                   fromNode:(KRTurboDisplayNode *)fromNode
-                                    config:(nonnull KRTurboDisplayConfig *)config {
+                                    config:(nonnull KRTurboDisplayConfig *)config
+                                 dirtyTags:(NSSet<NSNumber *> *)dirtyTags
+                       structuralDirtyTags:(NSSet<NSNumber *> *)structuralDirtyTags
+                         dirtyAncestorTags:(NSSet<NSNumber *> *)dirtyAncestorTags {
     BOOL hasUpdate = NO;
     
     NSArray *targetChildren = targetNode.children;
@@ -316,7 +380,10 @@ static UIView *gBaseView = nil;
     for (int i = 0; i < targetChildren.count; i++) {
         KRTurboDisplayNode *targetChild = targetChildren[i];
         KRTurboDisplayNode *fromChild = [self nextNodeForUpdateWithChildern:fromChildren fromIndex:&fromIndex targetNode:targetChild];
-        if (fromChild && [self onlyUpdateWithTargetNodeTree:targetChild fromNodeTree:fromChild config:config]) {
+        // 保持 fromIndex 同步推进的同时，仅对命中脏分支的子节点递归更新
+        if (fromChild && fromChild.tag &&
+            ([dirtyTags containsObject:fromChild.tag] || [dirtyAncestorTags containsObject:fromChild.tag]) &&
+            [self onlyUpdateWithTargetNodeTree:targetChild fromNodeTree:fromChild config:config dirtyTags:dirtyTags structuralDirtyTags:structuralDirtyTags dirtyAncestorTags:dirtyAncestorTags]) {
             hasUpdate = YES;
         }
         fromIndex++;
@@ -385,7 +452,10 @@ static UIView *gBaseView = nil;
  */
 + (BOOL)structUpdateChildrenWithTargetNode:(KRTurboDisplayNode *)targetNode
                                   fromNode:(KRTurboDisplayNode *)fromNode
-                                    config:(nonnull KRTurboDisplayConfig *)config {
+                                    config:(nonnull KRTurboDisplayConfig *)config
+                                 dirtyTags:(NSSet<NSNumber *> *)dirtyTags
+                       structuralDirtyTags:(NSSet<NSNumber *> *)structuralDirtyTags
+                         dirtyAncestorTags:(NSSet<NSNumber *> *)dirtyAncestorTags {
     BOOL hasUpdate = NO;
     
     NSMutableArray *targetChildren = targetNode.children;   // 快照树当前节点的子节点数组
@@ -416,8 +486,9 @@ static UIView *gBaseView = nil;
         
         KRTurboDisplayNode *existingTargetChild = targetChildrenMap[fromChild.tag];
         if (existingTargetChild) {
-            // 情况1：有新有旧 - 递归更新匹配的节点
-            if ([self onlyUpdateWithTargetNodeTree:existingTargetChild fromNodeTree:fromChild config:config]) {
+            // 情况1：有新有旧 - 仅当子节点自身或后代为脏时才递归更新
+            if (([dirtyTags containsObject:fromChild.tag] || [dirtyAncestorTags containsObject:fromChild.tag]) &&
+                [self onlyUpdateWithTargetNodeTree:existingTargetChild fromNodeTree:fromChild config:config dirtyTags:dirtyTags structuralDirtyTags:structuralDirtyTags dirtyAncestorTags:dirtyAncestorTags]) {
                 hasUpdate = YES;
             }
             [newTargetChildren addObject:existingTargetChild];  // 按照位置依次的加入

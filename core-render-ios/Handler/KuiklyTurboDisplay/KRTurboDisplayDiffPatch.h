@@ -44,10 +44,13 @@ typedef enum : NSUInteger {
                                 newNodeTree:(KRTurboDisplayNode *)newNodeTree
                                  diffPolicy:(KRFirstScreenDiffPolicy)diffPolicy;
 
-/** Diff-DOM（新增 config 参数） */
+/** Diff-DOM（基于脏节点集合增量更新快照树） */
 + (BOOL)onlyUpdateWithTargetNodeTree:(KRTurboDisplayNode *)targetNodeTree
                         fromNodeTree:(KRTurboDisplayNode *)fromNodeTree
-                              config:(KRTurboDisplayConfig *)config;
+                              config:(KRTurboDisplayConfig *)config
+                           dirtyTags:(NSSet<NSNumber *> *)dirtyTags
+                 structuralDirtyTags:(NSSet<NSNumber *> *)structuralDirtyTags
+                   dirtyAncestorTags:(NSSet<NSNumber *> *)dirtyAncestorTags;
 
 @end
 

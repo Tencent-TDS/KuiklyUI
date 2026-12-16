@@ -15,6 +15,7 @@
 
 package com.tencent.kuikly.compose.scroller
 
+import androidx.compose.runtime.snapshots.Snapshot
 import com.tencent.kuikly.compose.foundation.ScrollState
 import com.tencent.kuikly.compose.foundation.gestures.Orientation
 import com.tencent.kuikly.compose.foundation.gestures.ScrollableState
@@ -282,22 +283,72 @@ private fun KuiklyScrollInfo.shouldSkipAlignmentForBounce(offset: Int): Boolean 
     )
 
 /**
+ * Native content size is clamped to the viewport, so the scroll range is 0.
+ */
+internal fun isContentSizeClampedToViewport(currentContentSize: Int, viewportSize: Int): Boolean =
+    viewportSize > 0 && currentContentSize <= viewportSize
+
+/**
  * React to lazy item count changes during measure, invalidating exact content size and
  * scheduling offset/contentSize realignment when items shrink or when non-initial items grow.
+ *
+ * Growth while [KuiklyScrollInfo.currentContentSize] is clamped to the viewport only marks
+ * [KuiklyScrollInfo.pendingScrollRangeRestore]. The expansion itself waits until
+ * [consumePendingScrollRangeRestore] after the non-lookahead measure pass, when this measure's
+ * `canScrollForward` is known. Expanding here would use the previous layout and would open a
+ * blank range for content that is still shorter than the viewport.
  */
-internal fun ScrollableState.onItemCountChanged(newCount: Int) {
+internal fun ScrollableState.onItemCountChanged(
+    newCount: Int,
+    viewportSize: Int = kuiklyInfo.viewportSize,
+) {
+    // Avoid subscribing the enclosing measure pass to currentContentSize (a mutableStateOf).
+    val isClamped = Snapshot.withoutReadObservation {
+        isContentSizeClampedToViewport(kuiklyInfo.currentContentSize, viewportSize)
+    }
     if (newCount < kuiklyInfo.cachedTotalItems) {
         kuiklyInfo.offsetDirty = true
+        kuiklyInfo.pendingScrollRangeRestore = false
         kuiklyInfo.clearExactContentSize()
         tryExpandStartSizeNoScroll()
     } else if (
         newCount > kuiklyInfo.cachedTotalItems &&
-        (kuiklyInfo.cachedTotalItems > 0 || kuiklyInfo.realContentSize != null)
+        (kuiklyInfo.cachedTotalItems > 0 || kuiklyInfo.realContentSize != null || isClamped)
     ) {
         kuiklyInfo.clearExactContentSize()
+        if (isClamped) {
+            kuiklyInfo.pendingScrollRangeRestore = true
+        }
         tryExpandStartSizeNoScroll()
     }
     kuiklyInfo.cachedTotalItems = newCount
+}
+
+/**
+ * Apply and clear a pending scroll-range restore after a non-lookahead measure pass.
+ *
+ * [viewportSize] defaults to the native viewport. Always clears
+ * [KuiklyScrollInfo.pendingScrollRangeRestore] once consumed so a growth that remains
+ * shorter than the viewport does not leave stale state for later unrelated measures.
+ */
+internal fun ScrollableState.consumePendingScrollRangeRestore(
+    canScrollForward: Boolean,
+    viewportSize: Int = kuiklyInfo.viewportSize,
+) {
+    val info = kuiklyInfo
+    if (!info.pendingScrollRangeRestore) return
+    info.pendingScrollRangeRestore = false
+    // Avoid registering a measure snapshot read on currentContentSize (both here and inside
+    // updateContentSizeToRender() -> createContentFrame()).
+    Snapshot.withoutReadObservation {
+        val currentSize = info.currentContentSize
+        if (!canScrollForward || !isContentSizeClampedToViewport(currentSize, viewportSize)) {
+            return@withoutReadObservation
+        }
+        val minDelta = (ScrollableStateConstants.DEFAULT_CONTENT_SIZE * info.getDensity()).toInt()
+        info.currentContentSize = currentSize + minDelta
+        info.updateContentSizeToRender()
+    }
 }
 
 /**
@@ -397,13 +448,23 @@ internal fun ScrollableState.tryExpandStartSizeNoScroll(forceExpand: Boolean = f
     if (this is PagerState || this is DrawerInternalPagerState) return
     kuiklyInfo.run {
         appleScrollViewOffsetJob?.cancel(ScrollViewOffsetAlignmentCancellation)
-        appleScrollViewOffsetJob = scope?.launch {
+        val launchScope = scope
+        if (launchScope == null) {
+            appleScrollViewOffsetJob = null
+            pendingForceExpand = false
+            return
+        }
+        // Merge across job replacements; only clear once all suspension points in the winning
+        // job (delay(150) and the OHOS delay(25)) have completed so cancellation never drops it.
+        pendingForceExpand = pendingForceExpand || forceExpand
+        appleScrollViewOffsetJob = launchScope.launch {
             delay(150)
+            val forceExpandNow = pendingForceExpand
             val minDelta = (DEFAULT_CONTENT_SIZE * getDensity()).toInt()
             val epsilon = 0.5 * getDensity()  // 使用 0.5dp 作为误差值
             val reachBtm = contentOffset + viewportSize - currentContentSize >= -epsilon
 
-            if (contentOffset <= 0 && !isComposeAtTopForScrollSync() && (forceExpand || scrollView?.isDragging != true)) {
+            if (contentOffset <= 0 && !isComposeAtTopForScrollSync() && (forceExpandNow || scrollView?.isDragging != true)) {
                 // 整体把offset 加一下
                 var delta = calculateBackExpandSize(contentOffset)
                 delta = max(delta ?: minDelta, minDelta)
@@ -416,29 +477,33 @@ internal fun ScrollableState.tryExpandStartSizeNoScroll(forceExpand: Boolean = f
                 if (pageData?.isOhOs == true) {
                     delay(25)   // 鸿蒙扩容后，不会立刻刷新，也没有刷新api，华为建议添加一个delay来处理
                 }
+                pendingForceExpand = false
                 applyScrollViewOffsetDelta(delta)
                 offsetDirty = true
-            } else if (
-                contentOffset > 0 &&
-                isComposeAtTopForScrollSync() &&
-                !shouldSkipAlignmentForBounce(contentOffset) &&
-                (forceExpand || scrollView?.isDragging != true)
-            ) {
-                // compose 到顶了，但是scrollview没到顶
-                if (applyScrollViewOffsetDelta(-contentOffset) == OffsetAlignmentResult.APPLIED) {
-                    offsetDirty = false
-                    // 对齐后内容可能已不足一屏，立即收缩 contentSize，
-                    // 否则原生仍按旧范围滚动，首次滚动回调时 contentSize 骤缩会造成跳动
-                    calculateAndUpdateContentSize()
+            } else {
+                pendingForceExpand = false
+                if (
+                    contentOffset > 0 &&
+                    isComposeAtTopForScrollSync() &&
+                    !shouldSkipAlignmentForBounce(contentOffset) &&
+                    (forceExpandNow || scrollView?.isDragging != true)
+                ) {
+                    // compose 到顶了，但是scrollview没到顶
+                    if (applyScrollViewOffsetDelta(-contentOffset) == OffsetAlignmentResult.APPLIED) {
+                        offsetDirty = false
+                        // 对齐后内容可能已不足一屏，立即收缩 contentSize，
+                        // 否则原生仍按旧范围滚动，首次滚动回调时 contentSize 骤缩会造成跳动
+                        calculateAndUpdateContentSize()
+                    }
+                } else if (isAtTop() && realContentSize == null && lastItemVisible() && scrollView?.isDragging != true) {
+                    // 更新当前的contentSize大小
+                    currentContentSize = calculateContentSize()
+                    updateContentSizeToRender()
+                } else if (canScrollForward && reachBtm) {
+                    // 底部无法滑动了，扩容
+                    currentContentSize += minDelta
+                    updateContentSizeToRender()
                 }
-            } else if (isAtTop() && realContentSize == null && lastItemVisible() && scrollView?.isDragging != true) {
-                // 更新当前的contentSize大小
-                currentContentSize = calculateContentSize()
-                updateContentSizeToRender()
-            } else if (canScrollForward && reachBtm) {
-                // 底部无法滑动了，扩容
-                currentContentSize += minDelta
-                updateContentSizeToRender()
             }
         }
     }

@@ -85,6 +85,7 @@ private fun Demo() {
                 scope.launch { listState.scrollToItem(0) }
             }
             ActionButton("$FewRows 行(不回顶)", Modifier.weight(1f)) { rows = FewRows }
+            ActionButton("0 行", Modifier.weight(1f)) { rows = 0 }
         }
         Text(
             text = info,

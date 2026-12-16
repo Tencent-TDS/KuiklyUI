@@ -35,6 +35,7 @@ import com.tencent.kuikly.compose.foundation.lazy.layout.StickyItemsPlacement
 import com.tencent.kuikly.compose.foundation.lazy.layout.lazyLayoutSemantics
 import com.tencent.kuikly.compose.foundation.lazy.layout.calculateLazyLayoutPinnedIndices
 import com.tencent.kuikly.compose.foundation.lazy.layout.lazyLayoutBeyondBoundsModifier
+import com.tencent.kuikly.compose.scroller.consumePendingScrollRangeRestore
 import com.tencent.kuikly.compose.scroller.kuiklyInfo
 import com.tencent.kuikly.compose.scroller.onItemCountChanged
 import com.tencent.kuikly.compose.scroller.tryExpandStartSizeNoScroll
@@ -408,6 +409,9 @@ private fun rememberLazyListMeasurePolicy(
         state.kuiklyInfo.stickyPinnedItemKeys = measureResult.stickingItemKeys
 
         state.applyMeasureResult(measureResult, isLookingAhead)
+        if (!isLookingAhead) {
+            state.consumePendingScrollRangeRestore(measureResult.canScrollForward)
+        }
         measureResult
     }
 }

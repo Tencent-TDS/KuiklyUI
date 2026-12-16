@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshots.Snapshot
+import com.tencent.kuikly.compose.scroller.consumePendingScrollRangeRestore
 import com.tencent.kuikly.compose.scroller.kuiklyInfo
 import com.tencent.kuikly.compose.scroller.onItemCountChanged
 import com.tencent.kuikly.compose.scroller.tryExpandStartSizeNoScroll
@@ -412,6 +413,7 @@ private fun rememberLazyGridMeasurePolicy(
                 }
             )
         state.applyMeasureResult(measureResult)
+        state.consumePendingScrollRangeRestore(measureResult.canScrollForward)
         measureResult
     }
 }

@@ -25,6 +25,7 @@ import com.tencent.kuikly.compose.foundation.lazy.layout.LazyLayoutMeasuredItemP
 import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridLaneInfo.Companion.FullSpan
 import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridLaneInfo.Companion.Unset
 import com.tencent.kuikly.compose.scroller.kuiklyInfo
+import com.tencent.kuikly.compose.scroller.onItemCountChanged
 import com.tencent.kuikly.compose.scroller.tryExpandStartSizeNoScroll
 import com.tencent.kuikly.compose.ui.layout.Placeable
 import com.tencent.kuikly.compose.ui.unit.Constraints
@@ -284,17 +285,8 @@ private fun LazyStaggeredGridMeasureContext.measure(
 ): LazyStaggeredGridMeasureResult {
     withDebugLogging(measureScope) {
         val itemCount = itemProvider.itemCount
-
         // 检测 item 数量变化
-        if (state.kuiklyInfo.cachedTotalItems > 0) {
-            if (itemCount < state.kuiklyInfo.cachedTotalItems) {
-                state.kuiklyInfo.offsetDirty = true
-            } else if (itemCount > state.kuiklyInfo.cachedTotalItems) {
-                state.kuiklyInfo.clearExactContentSize()
-                state.tryExpandStartSizeNoScroll()
-            }
-        }
-        state.kuiklyInfo.cachedTotalItems = itemCount
+        state.onItemCountChanged(itemCount)
 
         if (itemCount <= 0 || laneCount == 0) {
             var layoutWidth = constraints.minWidth

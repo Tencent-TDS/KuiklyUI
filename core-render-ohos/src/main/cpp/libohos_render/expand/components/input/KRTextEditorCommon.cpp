@@ -277,8 +277,18 @@ ArkUI_StyledString_Descriptor *BuildPlainTextDescriptor(
     OH_ArkUI_TextStyle_SetFontColor(*out_text_style, state.font_color_);
     OH_ArkUI_TextStyle_SetFontSize(*out_text_style, state.font_size_);
     OH_ArkUI_TextStyle_SetFontWeight(*out_text_style, static_cast<uint32_t>(state.font_weight_));
-    register_span(text_span_style);
-    OH_ArkUI_SpanStyle_SetTextStyle(text_span_style, *out_text_style);
+    if (OH_ArkUI_SpanStyle_SetTextStyle(text_span_style, *out_text_style) == ARKUI_ERROR_CODE_NO_ERROR) {
+        register_span(text_span_style);
+    } else {
+        OH_ArkUI_SpanStyle_Destroy(text_span_style);
+        OH_ArkUI_TextStyle_Destroy(*out_text_style);
+        *out_text_style = nullptr;
+        if (*out_para_style) {
+            OH_ArkUI_ParagraphStyle_Destroy(*out_para_style);
+            *out_para_style = nullptr;
+        }
+        return nullptr;
+    }
 
     float lh = ResolveLineHeightVp(state);
     if (lh > 0) {
@@ -286,8 +296,14 @@ ArkUI_StyledString_Descriptor *BuildPlainTextDescriptor(
         OH_ArkUI_SpanStyle *lh_span_style = OH_ArkUI_SpanStyle_Create();
         if (*out_line_height_style && lh_span_style) {
             OH_ArkUI_LineHeightStyle_SetLineHeight(*out_line_height_style, lh);
-            register_span(lh_span_style);
-            OH_ArkUI_SpanStyle_SetLineHeightStyle(lh_span_style, *out_line_height_style);
+            if (OH_ArkUI_SpanStyle_SetLineHeightStyle(lh_span_style, *out_line_height_style) ==
+                ARKUI_ERROR_CODE_NO_ERROR) {
+                register_span(lh_span_style);
+            } else {
+                OH_ArkUI_SpanStyle_Destroy(lh_span_style);
+                OH_ArkUI_LineHeightStyle_Destroy(*out_line_height_style);
+                *out_line_height_style = nullptr;
+            }
         } else {
             if (lh_span_style) {
                 OH_ArkUI_SpanStyle_Destroy(lh_span_style);
@@ -304,8 +320,14 @@ ArkUI_StyledString_Descriptor *BuildPlainTextDescriptor(
             OH_ArkUI_ParagraphStyle_SetTextAlign(*out_para_style, state.text_align_);
             OH_ArkUI_ParagraphStyle_SetTextVerticalAlign(
                 *out_para_style, ArkUI_TextVerticalAlignment::ARKUI_TEXT_VERTICAL_ALIGNMENT_CENTER);
-            register_span(para_span_style);
-            OH_ArkUI_SpanStyle_SetParagraphStyle(para_span_style, *out_para_style);
+            if (OH_ArkUI_SpanStyle_SetParagraphStyle(para_span_style, *out_para_style) ==
+                ARKUI_ERROR_CODE_NO_ERROR) {
+                register_span(para_span_style);
+            } else {
+                OH_ArkUI_SpanStyle_Destroy(para_span_style);
+                OH_ArkUI_ParagraphStyle_Destroy(*out_para_style);
+                *out_para_style = nullptr;
+            }
         } else {
             OH_ArkUI_ParagraphStyle_Destroy(*out_para_style);
             *out_para_style = nullptr;

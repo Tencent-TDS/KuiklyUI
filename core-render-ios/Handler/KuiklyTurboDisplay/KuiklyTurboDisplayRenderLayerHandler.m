@@ -80,6 +80,7 @@
     KRTurboDisplayConfig *_config;
     NSMutableSet<NSNumber *> *_dirtyNodeTags; // 待增量 Diff-DOM 的脏节点 tag
     NSMutableSet<NSNumber *> *_structuralDirtyNodeTags; // 子节点发生结构变更的父节点 tag
+    BOOL _needInitialCacheWrite; // 首次无缓存进入时，快照树初始化后需保证至少落盘一次
 }
 
 #pragma mark - KuiklyRenderLayerProtocol
@@ -684,6 +685,9 @@
     // 自动刷新任务注册，开启后续的diff-DOM
     if (_realRootNode && !_nextTurboDisplayRootNode) {
         _nextTurboDisplayRootNode = [_realRootNode deepCopy];
+        if (!_lazyRendering) {
+            _needInitialCacheWrite = YES;
+        }
         // 快照树刚与真实树对齐，清空此前累计的脏标记
         [_dirtyNodeTags removeAllObjects];
         [_structuralDirtyNodeTags removeAllObjects];
@@ -859,7 +863,8 @@
         BOOL didUpdated = [self applyDirtyDiffDOMToTargetTree:_nextTurboDisplayRootNode];
 
         double deepCopyCostTime = 0;
-        if (didUpdated) {
+        if (didUpdated || _needInitialCacheWrite) {
+            _needInitialCacheWrite = NO;
             // copy后异步线程缓存到磁盘持久化
             double beginTime = CFAbsoluteTimeGetCurrent();
             NSLog(@"[缓存写入] diff-DOM 所触发");

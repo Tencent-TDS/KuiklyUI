@@ -38,6 +38,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) CGRect renderFrame; // computed property
 @property (nonatomic, assign) BOOL addViewMethodDisable;
 @property (nonatomic, assign) BOOL nodePersistentChangedEnable;  // 禁用结构变化标记（View级别TurboDisplay控制）
+@property (nonatomic, assign) BOOL hasPendingLazyEvents;         // 懒渲染期间是否捕获过待回放事件（不参与序列化）
 
 
 - (instancetype)initWithTag:(NSNumber *)tag viewName:(NSString *)viewName;

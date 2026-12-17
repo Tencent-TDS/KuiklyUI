@@ -25,6 +25,16 @@
 
 @implementation KRTurboDisplayDiffPatch
 
+static __weak KRTurboDisplayNode *gCacheRootNode = nil;
+
++ (KRTurboDisplayNode *)cacheRootNode {
+    return gCacheRootNode;
+}
+
++ (void)setCacheRootNode:(KRTurboDisplayNode *)cacheRootNode {
+    gCacheRootNode = cacheRootNode;
+}
+
 #pragma mark - TB 首屏Diff
 + (void)diffPatchToRenderingWithRenderLayer:(id<KuiklyRenderLayerProtocol>)renderLayer
                                 oldNodeTree:(KRTurboDisplayNode *)oldNodeTree
@@ -584,11 +594,13 @@
                                        oldNodeTree:(KRTurboDisplayNode *)oldNodeTree
                                        newNodeTree:(KRTurboDisplayNode *)newNodeTree
                                         completion:(dispatch_block_t)completion {
-    // 第二次diff-view - 阶段1：当前帧执行事件回放（不执行 Tag 置换、不执行属性更新）
-    [self diffPatchToRenderingWithRenderLayer:renderLayer
-                                  oldNodeTree:oldNodeTree
-                                  newNodeTree:newNodeTree
-                                   diffPolicy:KRRealFirstScreenDiffEventReplay];
+    // 第二次diff-view - 阶段1：仅当懒渲染期间捕获过待回放事件时执行，无事件直接跳过整树遍历
+    if (oldNodeTree.hasPendingLazyEvents) {
+        [self diffPatchToRenderingWithRenderLayer:renderLayer
+                                      oldNodeTree:oldNodeTree
+                                      newNodeTree:newNodeTree
+                                       diffPolicy:KRRealFirstScreenDiffEventReplay];
+    }
     
     // 第二次diff-view - 阶段2：在 Kuikly 线程队列末尾添加任务，等待跨端侧渲染指令全部到达后执行延迟渲染
     [KuiklyRenderThreadManager performOnContextQueueWithBlock:^{
@@ -674,7 +686,7 @@
 //                        [curProp performLazyEventToCallback:newProp.propValue];     // 旧逻辑，所有事件全部全量回放
                     } else {
                         // 构建临时 callback（用于延迟回放）
-                        [newProp lazyEventIfNeed];
+                        [newProp lazyEventIfNeedWithRootNode:self.cacheRootNode];
                     }
                     [renderLayer setPropWithTag:newNode.tag propKey:newProp.propKey propValue:newProp.propValue];
                     break;

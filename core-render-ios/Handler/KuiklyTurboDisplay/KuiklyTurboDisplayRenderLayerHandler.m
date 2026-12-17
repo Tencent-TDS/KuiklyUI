@@ -623,7 +623,9 @@
         return ;
     }
     // 第一次diff-view，执行默认diff，非延迟diff，作用是上屏TB首屏
+    KRTurboDisplayDiffPatch.cacheRootNode = node;
     [KRTurboDisplayDiffPatch diffPatchToRenderingWithRenderLayer:_renderLayerHandler oldNodeTree:nil newNodeTree:node];
+    KRTurboDisplayDiffPatch.cacheRootNode = nil;
 }
 
 /**

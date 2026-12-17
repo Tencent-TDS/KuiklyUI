@@ -28,6 +28,9 @@ typedef enum : NSUInteger {
 
 
 @interface KRTurboDisplayDiffPatch : NSObject
+/** 同步渲染缓存树期间暂存根节点，供 lazyEventIfNeedWithRootNode: 绑定事件标记 */
+@property (class, nonatomic, weak, nullable) KRTurboDisplayNode *cacheRootNode;
+
 /** TB 首屏 Diff（Diff-View） */
 + (void)diffPatchToRenderingWithRenderLayer:(id<KuiklyRenderLayerProtocol>)renderLayer
                                 oldNodeTree:(KRTurboDisplayNode * _Nullable)oldNodeTree

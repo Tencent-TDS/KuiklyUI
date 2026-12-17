@@ -67,6 +67,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (BOOL)hasChild;
 
+- (BOOL)hasCallMethods;
+
 - (KRTurboDisplayNode *)deepCopy;
 
 @end

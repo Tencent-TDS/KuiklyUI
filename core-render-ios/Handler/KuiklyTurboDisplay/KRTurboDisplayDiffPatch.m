@@ -69,33 +69,39 @@
     }
     
   
-    NSMutableArray *newNodeCallViewMethods = [NSMutableArray new];
-    for (int i = 0; i < newNode.callMethods.count; i++) {
-        if (newNode.callMethods[i].type == KRTurboDisplayNodeMethodTypeView) {
-            [newNodeCallViewMethods addObject:newNode.callMethods[i]];
-        }
-    }
-    NSMutableArray *oldNodecallViewMethods = [NSMutableArray new];
-    for (int i = 0; i < oldNode.callMethods.count; i++) {
-        if (oldNode.callMethods[i].type == KRTurboDisplayNodeMethodTypeView) {
-            [oldNodecallViewMethods addObject:oldNode.callMethods[i]];
-        }
-    }
-    
-    if (newNodeCallViewMethods.count != oldNodecallViewMethods.count) {
-        return NO;
-    }
-    for (int i = 0; i < newNodeCallViewMethods.count; i++) {
-        KRTurboDisplayNodeMethod *oldMethod = oldNodecallViewMethods[i];
-        KRTurboDisplayNodeMethod *newMethod = newNodeCallViewMethods[i];
-        if (![oldMethod.method isEqualToString:newMethod.method]) {
-            return NO;
-        }
-        if (![self isEqualPropValueWithOldValue:oldMethod.params newValue:newMethod.params]) {
-            if ([oldMethod.method isEqualToString:@"contentOffset"]) {
-                continue;
+    // 双指针原地跳过 Module 方法，避免每次校验都创建临时过滤数组
+    if (oldNode.hasCallMethods || newNode.hasCallMethods) {
+        NSArray<KRTurboDisplayNodeMethod *> *oldMethods = oldNode.callMethods;
+        NSArray<KRTurboDisplayNodeMethod *> *newMethods = newNode.callMethods;
+        NSUInteger oldIdx = 0;
+        NSUInteger newIdx = 0;
+        NSUInteger oldCount = oldMethods.count;
+        NSUInteger newCount = newMethods.count;
+        while (YES) {
+            while (oldIdx < oldCount && oldMethods[oldIdx].type != KRTurboDisplayNodeMethodTypeView) {
+                oldIdx++;
             }
-            return NO;
+            while (newIdx < newCount && newMethods[newIdx].type != KRTurboDisplayNodeMethodTypeView) {
+                newIdx++;
+            }
+            BOOL oldEnd = (oldIdx >= oldCount);
+            BOOL newEnd = (newIdx >= newCount);
+            if (oldEnd != newEnd) {
+                return NO;
+            }
+            if (oldEnd) {
+                break;
+            }
+            KRTurboDisplayNodeMethod *oldMethod = oldMethods[oldIdx++];
+            KRTurboDisplayNodeMethod *newMethod = newMethods[newIdx++];
+            if (![oldMethod.method isEqualToString:newMethod.method]) {
+                return NO;
+            }
+            if (![self isEqualPropValueWithOldValue:oldMethod.params newValue:newMethod.params]) {
+                if (![oldMethod.method isEqualToString:@"contentOffset"]) {
+                    return NO;
+                }
+            }
         }
     }
 
@@ -721,34 +727,40 @@
         return;
     }
     
-    // 同步View方法调用
-    NSMutableArray *newNodeCallViewMethods = [NSMutableArray new];
-    for (int i = 0; i < newNode.callMethods.count; i++) {
-        if (newNode.callMethods[i].type == KRTurboDisplayNodeMethodTypeView) {
-            [newNodeCallViewMethods addObject:newNode.callMethods[i]];
+    // 同步View方法调用（双指针原地匹配共同前缀，消除临时数组分配）
+    if (newNode.hasCallMethods) {
+        NSArray<KRTurboDisplayNodeMethod *> *newMethods = newNode.callMethods;
+        NSArray<KRTurboDisplayNodeMethod *> *curMethods = curNode.hasCallMethods ? curNode.callMethods : nil;
+        NSUInteger curIdx = 0;
+        NSUInteger newIdx = 0;
+        NSUInteger curCount = curMethods.count;
+        NSUInteger newCount = newMethods.count;
+        while (newIdx < newCount) {
+            if (newMethods[newIdx].type != KRTurboDisplayNodeMethodTypeView) {
+                newIdx++;
+                continue;
+            }
+            while (curIdx < curCount && curMethods[curIdx].type != KRTurboDisplayNodeMethodTypeView) {
+                curIdx++;
+            }
+            if (curIdx >= curCount) {
+                break;
+            }
+            KRTurboDisplayNodeMethod *curMethod = curMethods[curIdx];
+            KRTurboDisplayNodeMethod *newMethod = newMethods[newIdx];
+            if (![curMethod.method isEqualToString:newMethod.method]
+                || ![self isEqualPropValueWithOldValue:curMethod.params newValue:newMethod.params]) {
+                break;
+            }
+            curIdx++;
+            newIdx++;
         }
-    }
-    NSMutableArray *curNodecallViewMethods = [NSMutableArray new];
-    for (int i = 0; i < curNode.callMethods.count; i++) {
-        if (curNode.callMethods[i].type == KRTurboDisplayNodeMethodTypeView) {
-            [curNodecallViewMethods addObject:curNode.callMethods[i]];
+        for (; newIdx < newCount; newIdx++) {
+            KRTurboDisplayNodeMethod *method = newMethods[newIdx];
+            if (method.type == KRTurboDisplayNodeMethodTypeView) {
+                [renderLayer callViewMethodWithTag:newNode.tag method:method.method params:method.params callback:method.callback];
+            }
         }
-    }
-    int fromIndex = 0;
-    for (fromIndex = 0; fromIndex < newNodeCallViewMethods.count; fromIndex++) {
-        KRTurboDisplayNodeMethod *method = newNodeCallViewMethods[fromIndex];
-        KRTurboDisplayNodeMethod *curNodeMethod = curNodecallViewMethods.count > fromIndex ? curNodecallViewMethods[fromIndex] : nil;
-        if (!curNodeMethod) {
-            break;
-        }
-        if (![curNodeMethod.method isEqualToString:method.method]
-            || ![self isEqualPropValueWithOldValue:curNodeMethod.params newValue:method.params]) {
-            break;
-        }
-    }
-    for (; fromIndex < newNodeCallViewMethods.count; fromIndex++) {
-        KRTurboDisplayNodeMethod *method = newNodeCallViewMethods[fromIndex];
-        [renderLayer callViewMethodWithTag:newNode.tag method:method.method params:method.params callback:method.callback];
     }
 }
 

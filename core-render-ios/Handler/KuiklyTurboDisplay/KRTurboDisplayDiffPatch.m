@@ -19,12 +19,11 @@
 #import "UIView+CSS.h"
 #import "KuiklyRenderThreadManager.h"
 #import "KRTurboDisplayConfig.h"
+#import <objc/runtime.h>
 
 #define SCROLL_VIEW @"KRScrollContentView"
 
 @implementation KRTurboDisplayDiffPatch
-
-static UIView *gBaseView = nil;
 
 #pragma mark - TB 首屏Diff
 + (void)diffPatchToRenderingWithRenderLayer:(id<KuiklyRenderLayerProtocol>)renderLayer
@@ -124,16 +123,39 @@ static UIView *gBaseView = nil;
     return oldValue == newValue;
 }
 
-// 判断是否为基础属性
+// 判断是否为基础属性（通过一次性预建 BaseAttr 集合实现 O(1) 查找，避免高频字符串拼接与反射调用）
 + (BOOL)isBaseAttrKey:(NSString *)propKey {
-    if (!gBaseView) {
-        gBaseView = [UIView new];
+    if (!propKey.length) {
+        return NO;
     }
-    SEL selector = NSSelectorFromString( [NSString stringWithFormat:@"setCss_%@:", propKey]);
-    if ([gBaseView respondsToSelector:selector]) {
-        return YES;
-    }
-    return NO;
+    static NSSet<NSString *> *gBaseAttrKeySet = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSMutableSet<NSString *> *keys = [NSMutableSet new];
+        NSString *const prefix = @"setCss_";
+        const NSUInteger prefixLen = prefix.length;
+        Class cls = [UIView class];
+        while (cls) {
+            unsigned int methodCount = 0;
+            Method *methods = class_copyMethodList(cls, &methodCount);
+            if (methods) {
+                for (unsigned int i = 0; i < methodCount; i++) {
+                    const char *selName = sel_getName(method_getName(methods[i]));
+                    if (!selName) {
+                        continue;
+                    }
+                    NSString *name = [NSString stringWithUTF8String:selName];
+                    if ([name hasPrefix:prefix] && [name hasSuffix:@":"] && name.length > prefixLen + 1) {
+                        [keys addObject:[name substringWithRange:NSMakeRange(prefixLen, name.length - prefixLen - 1)]];
+                    }
+                }
+                free(methods);
+            }
+            cls = class_getSuperclass(cls);
+        }
+        gBaseAttrKeySet = [keys copy];
+    });
+    return [gBaseAttrKeySet containsObject:propKey];
 }
 
 // 生成渲染视图

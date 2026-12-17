@@ -244,48 +244,112 @@ ArkUI_StyledString_Descriptor *BuildImageSpanDescriptor(const std::string &resou
 // ----------------------------------------------------------------------
 ArkUI_StyledString_Descriptor *BuildPlainTextDescriptor(
     const KRTextEditorState &state, const std::string &text,
-    OH_ArkUI_TextStyle **out_text_style, OH_ArkUI_SpanStyle **out_span_style,
+    OH_ArkUI_TextStyle **out_text_style, std::vector<OH_ArkUI_SpanStyle *> &out_span_styles,
     OH_ArkUI_ParagraphStyle **out_para_style, OH_ArkUI_LineHeightStyle **out_line_height_style) {
     *out_text_style = OH_ArkUI_TextStyle_Create();
-    *out_span_style = OH_ArkUI_SpanStyle_Create();
     *out_para_style = OH_ArkUI_ParagraphStyle_Create();
     *out_line_height_style = nullptr;
-    if (!*out_text_style || !*out_span_style) {
+    out_span_styles.clear();
+    OH_ArkUI_SpanStyle *text_span_style = OH_ArkUI_SpanStyle_Create();
+    if (!*out_text_style || !text_span_style) {
+        if (text_span_style) {
+            OH_ArkUI_SpanStyle_Destroy(text_span_style);
+        }
+        if (*out_text_style) {
+            OH_ArkUI_TextStyle_Destroy(*out_text_style);
+            *out_text_style = nullptr;
+        }
+        if (*out_para_style) {
+            OH_ArkUI_ParagraphStyle_Destroy(*out_para_style);
+            *out_para_style = nullptr;
+        }
         return nullptr;
     }
     int32_t u16_len = GetUTF16Length(text);
+    std::vector<const OH_ArkUI_SpanStyle *> span_style_refs;
+    auto register_span = [&](OH_ArkUI_SpanStyle *ss) {
+        OH_ArkUI_SpanStyle_SetStart(ss, 0);
+        OH_ArkUI_SpanStyle_SetLength(ss, u16_len);
+        out_span_styles.push_back(ss);
+        span_style_refs.push_back(ss);
+    };
+
     OH_ArkUI_TextStyle_SetFontColor(*out_text_style, state.font_color_);
     OH_ArkUI_TextStyle_SetFontSize(*out_text_style, state.font_size_);
     OH_ArkUI_TextStyle_SetFontWeight(*out_text_style, static_cast<uint32_t>(state.font_weight_));
-    OH_ArkUI_SpanStyle_SetStart(*out_span_style, 0);
-    OH_ArkUI_SpanStyle_SetLength(*out_span_style, u16_len);
-    OH_ArkUI_SpanStyle_SetTextStyle(*out_span_style, *out_text_style);
+    if (OH_ArkUI_SpanStyle_SetTextStyle(text_span_style, *out_text_style) == ARKUI_ERROR_CODE_NO_ERROR) {
+        register_span(text_span_style);
+    } else {
+        OH_ArkUI_SpanStyle_Destroy(text_span_style);
+        OH_ArkUI_TextStyle_Destroy(*out_text_style);
+        *out_text_style = nullptr;
+        if (*out_para_style) {
+            OH_ArkUI_ParagraphStyle_Destroy(*out_para_style);
+            *out_para_style = nullptr;
+        }
+        return nullptr;
+    }
+
     float lh = ResolveLineHeightVp(state);
     if (lh > 0) {
         *out_line_height_style = OH_ArkUI_LineHeightStyle_Create();
-        if (*out_line_height_style) {
+        OH_ArkUI_SpanStyle *lh_span_style = OH_ArkUI_SpanStyle_Create();
+        if (*out_line_height_style && lh_span_style) {
             OH_ArkUI_LineHeightStyle_SetLineHeight(*out_line_height_style, lh);
-            OH_ArkUI_SpanStyle_SetLineHeightStyle(*out_span_style, *out_line_height_style);
+            if (OH_ArkUI_SpanStyle_SetLineHeightStyle(lh_span_style, *out_line_height_style) ==
+                ARKUI_ERROR_CODE_NO_ERROR) {
+                register_span(lh_span_style);
+            } else {
+                OH_ArkUI_SpanStyle_Destroy(lh_span_style);
+                OH_ArkUI_LineHeightStyle_Destroy(*out_line_height_style);
+                *out_line_height_style = nullptr;
+            }
+        } else {
+            if (lh_span_style) {
+                OH_ArkUI_SpanStyle_Destroy(lh_span_style);
+            }
+            if (*out_line_height_style) {
+                OH_ArkUI_LineHeightStyle_Destroy(*out_line_height_style);
+                *out_line_height_style = nullptr;
+            }
         }
     }
     if (*out_para_style) {
-        OH_ArkUI_ParagraphStyle_SetTextAlign(*out_para_style, state.text_align_);
-        OH_ArkUI_ParagraphStyle_SetTextVerticalAlign(
-            *out_para_style, ArkUI_TextVerticalAlignment::ARKUI_TEXT_VERTICAL_ALIGNMENT_CENTER);
-        OH_ArkUI_SpanStyle_SetParagraphStyle(*out_span_style, *out_para_style);
+        OH_ArkUI_SpanStyle *para_span_style = OH_ArkUI_SpanStyle_Create();
+        if (para_span_style) {
+            OH_ArkUI_ParagraphStyle_SetTextAlign(*out_para_style, state.text_align_);
+            OH_ArkUI_ParagraphStyle_SetTextVerticalAlign(
+                *out_para_style, ArkUI_TextVerticalAlignment::ARKUI_TEXT_VERTICAL_ALIGNMENT_CENTER);
+            if (OH_ArkUI_SpanStyle_SetParagraphStyle(para_span_style, *out_para_style) ==
+                ARKUI_ERROR_CODE_NO_ERROR) {
+                register_span(para_span_style);
+            } else {
+                OH_ArkUI_SpanStyle_Destroy(para_span_style);
+                OH_ArkUI_ParagraphStyle_Destroy(*out_para_style);
+                *out_para_style = nullptr;
+            }
+        } else {
+            OH_ArkUI_ParagraphStyle_Destroy(*out_para_style);
+            *out_para_style = nullptr;
+        }
     }
-    const OH_ArkUI_SpanStyle *span_styles[] = {*out_span_style};
-    return OH_ArkUI_StyledString_Descriptor_CreateWithString(text.c_str(), span_styles, 1);
+    // 注意：span 数量不能传 0（即便 u16_len == 0 也保留覆盖 [0, 0) 的 span），
+    // 否则系统侧 SetStyledString 不会把文本写入节点，导致 setText("") 清空无效。
+    return OH_ArkUI_StyledString_Descriptor_CreateWithString(
+        text.c_str(), span_style_refs.data(), static_cast<int32_t>(span_style_refs.size()));
 }
 
 // ----------------------------------------------------------------------
 // DestroyTextSpanResources（迁自 KRTextEditorCommon.h 原行 618~625）
 // ----------------------------------------------------------------------
-void DestroyTextSpanResources(OH_ArkUI_TextStyle *text_style, OH_ArkUI_SpanStyle *span_style,
-                                     OH_ArkUI_ParagraphStyle *para_style,
-                                     OH_ArkUI_LineHeightStyle *line_height_style) {
-    if (span_style) {
-        OH_ArkUI_SpanStyle_Destroy(span_style);
+void DestroyTextSpanResources(OH_ArkUI_TextStyle *text_style,
+                              const std::vector<OH_ArkUI_SpanStyle *> &span_styles,
+                              OH_ArkUI_ParagraphStyle *para_style,
+                              OH_ArkUI_LineHeightStyle *line_height_style) {
+    for (auto *ss : span_styles) {
+        if (ss) {
+            OH_ArkUI_SpanStyle_Destroy(ss);
+        }
     }
     if (text_style) {
         OH_ArkUI_TextStyle_Destroy(text_style);
@@ -306,16 +370,20 @@ void SetPlainStyledText(KRTextEditorState &state, const std::string &text) {
         return;
     }
     OH_ArkUI_TextStyle *text_style = nullptr;
-    OH_ArkUI_SpanStyle *span_style = nullptr;
+    std::vector<OH_ArkUI_SpanStyle *> span_styles;
     OH_ArkUI_ParagraphStyle *para_style = nullptr;
     OH_ArkUI_LineHeightStyle *line_height_style = nullptr;
     ArkUI_StyledString_Descriptor *desc = BuildPlainTextDescriptor(
-        state, text, &text_style, &span_style, &para_style, &line_height_style);
+        state, text, &text_style, span_styles, &para_style, &line_height_style);
     if (desc) {
         OH_ArkUI_TextEditorStyledStringController_SetStyledString(state.controller_, desc);
+        // SDK 缺陷规避（详见 .ai/references/ohos-styledstring-descriptor-quirks.md）：
+        // 此处 desc 是通过 `_CreateWithString` 走 SDK 正常初始化路径构造的，
+        // Destroy 是安全的；不可改用 `_Create()`，那条路径会返回内部指针未初始化
+        // 的 struct，Destroy 时会 free 野指针并崩溃。
         OH_ArkUI_StyledString_Descriptor_Destroy(desc);
     }
-    DestroyTextSpanResources(text_style, span_style, para_style, line_height_style);
+    DestroyTextSpanResources(text_style, span_styles, para_style, line_height_style);
 }
 
 // ----------------------------------------------------------------------
@@ -352,11 +420,11 @@ void SetStyledText(KRTextEditorState &state, const std::string &text) {
                 // 这里允许空字符串落到 BuildPlainTextDescriptor，让 SDK 走与外层旧路径
                 // 一致的"必须带 span"语义。
                 OH_ArkUI_TextStyle *ts = nullptr;
-                OH_ArkUI_SpanStyle *ss = nullptr;
+                std::vector<OH_ArkUI_SpanStyle *> ss_list;
                 OH_ArkUI_ParagraphStyle *ps = nullptr;
                 OH_ArkUI_LineHeightStyle *ls = nullptr;
                 ArkUI_StyledString_Descriptor *seg_desc =
-                    BuildPlainTextDescriptor(state, seg, &ts, &ss, &ps, &ls);
+                    BuildPlainTextDescriptor(state, seg, &ts, ss_list, &ps, &ls);
                 if (seg_desc) {
                     if (!root_desc) {
                         root_desc = seg_desc;
@@ -368,8 +436,10 @@ void SetStyledText(KRTextEditorState &state, const std::string &text) {
                 if (ts) {
                     temp_text_styles.push_back(ts);
                 }
-                if (ss) {
-                    temp_span_styles.push_back(ss);
+                for (auto *ss : ss_list) {
+                    if (ss) {
+                        temp_span_styles.push_back(ss);
+                    }
                 }
                 if (ps) {
                     temp_para_styles.push_back(ps);
@@ -389,15 +459,17 @@ void SetStyledText(KRTextEditorState &state, const std::string &text) {
                     // 文本以 image 开头：root 必须是个 string descriptor 才能被 Append
                     // 成功——为安全起见先建一个空文本 descriptor 作为 root。
                     OH_ArkUI_TextStyle *ts = nullptr;
-                    OH_ArkUI_SpanStyle *ss = nullptr;
+                    std::vector<OH_ArkUI_SpanStyle *> ss_list;
                     OH_ArkUI_ParagraphStyle *ps = nullptr;
                     OH_ArkUI_LineHeightStyle *ls = nullptr;
-                    root_desc = BuildPlainTextDescriptor(state, "", &ts, &ss, &ps, &ls);
+                    root_desc = BuildPlainTextDescriptor(state, "", &ts, ss_list, &ps, &ls);
                     if (ts) {
                         temp_text_styles.push_back(ts);
                     }
-                    if (ss) {
-                        temp_span_styles.push_back(ss);
+                    for (auto *ss : ss_list) {
+                        if (ss) {
+                            temp_span_styles.push_back(ss);
+                        }
                     }
                     if (ps) {
                         temp_para_styles.push_back(ps);
@@ -459,82 +531,9 @@ void SetStyledText(KRTextEditorState &state, const std::string &text) {
         }
     }
     // ---- 旧路径：纯文本（adapter 未注册或返回空 span） ----
-    // 计算 UTF-16 长度（与 SDK SpanStyle_SetLength 的口径一致）
-    int32_t u16_len = GetUTF16Length(text);
-
-    OH_ArkUI_TextStyle *text_style = OH_ArkUI_TextStyle_Create();
-    OH_ArkUI_SpanStyle *span_style = OH_ArkUI_SpanStyle_Create();
-    // 段落级样式（textAlign 等）：SpanStyle 走 OH_ArkUI_ParagraphStyle（非 TextEditor
-    // 特化版本），是段落绑定到 span 范围的正式通道。仅靠 TypingParagraphStyle 只会
-    // 影响「后续键入」，不会回写已有文本，因此必须在 span 层带上。
-    OH_ArkUI_ParagraphStyle *para_style = OH_ArkUI_ParagraphStyle_Create();
-    // 行高（span 路径）：OH_ArkUI_TextStyle 自身没有 SetLineHeight，需通过
-    // OH_ArkUI_LineHeightStyle + OH_ArkUI_SpanStyle_SetLineHeightStyle 设置；
-    // 仅这条路径才能让"已有文本"的行高立即生效（typing style 只影响后续键入）。
-    OH_ArkUI_LineHeightStyle *line_height_style = nullptr;
-    ArkUI_StyledString_Descriptor *desc = nullptr;
-
-    if (text_style && span_style) {
-        OH_ArkUI_TextStyle_SetFontColor(text_style, state.font_color_);
-        OH_ArkUI_TextStyle_SetFontSize(text_style, state.font_size_);
-        OH_ArkUI_TextStyle_SetFontWeight(text_style, static_cast<uint32_t>(state.font_weight_));
-
-        OH_ArkUI_SpanStyle_SetStart(span_style, 0);
-        OH_ArkUI_SpanStyle_SetLength(span_style, u16_len);
-        OH_ArkUI_SpanStyle_SetTextStyle(span_style, text_style);
-
-        // 把 lineHeight 通过 LineHeightStyle 绑定到 span：覆盖整段已有文本。
-        float lh = ResolveLineHeightVp(state);
-        if (lh > 0) {
-            line_height_style = OH_ArkUI_LineHeightStyle_Create();
-            if (line_height_style) {
-                OH_ArkUI_LineHeightStyle_SetLineHeight(line_height_style, lh);
-                OH_ArkUI_SpanStyle_SetLineHeightStyle(span_style, line_height_style);
-            }
-        }
-
-        if (para_style) {
-            OH_ArkUI_ParagraphStyle_SetTextAlign(para_style, state.text_align_);
-            // 垂直居中与 CreateParagraphStyleFromState 中一致，避免视觉差异。
-            OH_ArkUI_ParagraphStyle_SetTextVerticalAlign(
-                para_style, ArkUI_TextVerticalAlignment::ARKUI_TEXT_VERTICAL_ALIGNMENT_CENTER);
-            OH_ArkUI_SpanStyle_SetParagraphStyle(span_style, para_style);
-        }
-
-        const OH_ArkUI_SpanStyle *span_styles[] = {span_style};
-        // 注意：span 数量不能传 0。实测若传 `nullptr, 0` 或非 nullptr 的空 spans 数组，
-        // 系统侧 SetStyledString 不会把文本写进节点——对 `text == ""`（清空）场景尤其
-        // 致命：控件里的旧文本会保持不变，表现为"setText("") 无效"。
-        // 因此这里即便 u16_len == 0，也保留一个覆盖 [0, 0) 的空 span 传进去，让
-        // SDK 进入正常的"写入路径"，从而真正把空文本落到节点上。
-        desc = OH_ArkUI_StyledString_Descriptor_CreateWithString(
-            text.c_str(), span_styles, 1);
-    }
-
-    if (desc) {
-        OH_ArkUI_TextEditorStyledStringController_SetStyledString(state.controller_, desc);
-        // SDK 缺陷规避（详见 .ai/references/ohos-styledstring-descriptor-quirks.md）：
-        // 此处 desc 是通过 `_CreateWithString` 走 SDK 正常初始化路径构造的，
-        // Destroy 是安全的；不可改用 `_Create()`，那条路径会返回内部指针未初始化
-        // 的 struct，Destroy 时会 free 野指针并崩溃。
-        OH_ArkUI_StyledString_Descriptor_Destroy(desc);
-    }
-    // SpanStyle / TextStyle 是 Create 时的独立资源，Destroy 是安全的（与 Descriptor
-    // 不同，这两者没有所有权被系统接管的问题，官方示例也明确一对一 Destroy）。
-    if (span_style) {
-        OH_ArkUI_SpanStyle_Destroy(span_style);
-    }
-    if (text_style) {
-        OH_ArkUI_TextStyle_Destroy(text_style);
-    }
-    if (para_style) {
-        OH_ArkUI_ParagraphStyle_Destroy(para_style);
-    }
-    if (line_height_style) {
-        // LineHeightStyle 与 TextStyle/ParagraphStyle 同属"由调用方 Create/Destroy"
-        // 的子样式资源，与 Descriptor 不同，没有所有权被系统接管的问题，可安全 Destroy。
-        OH_ArkUI_LineHeightStyle_Destroy(line_height_style);
-    }
+    // 复用 SetPlainStyledText（内部调用 BuildPlainTextDescriptor），与 adapter 路径
+    // 及 SetPlainStyledText 保持完全一致的独立 SpanStyle 构造与空文本 [0, 0) span 语义。
+    SetPlainStyledText(state, text);
     state.cached_text_ = text;
 }
 

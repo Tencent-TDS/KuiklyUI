@@ -526,17 +526,19 @@ ArkUI_StyledString_Descriptor *BuildImageSpanDescriptor(const std::string &resou
                                                                 float height_vp,
                                                                 float fallback_size_vp);
 
-// 构造一段纯文本 descriptor（带覆盖全长的 SpanStyle / TextStyle / ParagraphStyle /
-// LineHeightStyle）。返回 nullptr 表示构造失败。
-// 把 span/text/para/lineHeight 四个临时资源传出供调用方统一 Destroy。
+// 构造一段纯文本 descriptor（为 TextStyle / LineHeightStyle / ParagraphStyle 各自创建
+// 独立的 OH_ArkUI_SpanStyle，覆盖全长 [0, u16_len)）。返回 nullptr 表示构造失败。
+// 把各个 SpanStyle（通过 out_span_styles vector）及 text/para/lineHeight 临时资源
+// 传出供调用方统一 Destroy。
 ArkUI_StyledString_Descriptor *BuildPlainTextDescriptor(
     const KRTextEditorState &state, const std::string &text,
-    OH_ArkUI_TextStyle **out_text_style, OH_ArkUI_SpanStyle **out_span_style,
+    OH_ArkUI_TextStyle **out_text_style, std::vector<OH_ArkUI_SpanStyle *> &out_span_styles,
     OH_ArkUI_ParagraphStyle **out_para_style, OH_ArkUI_LineHeightStyle **out_line_height_style);
 
-void DestroyTextSpanResources(OH_ArkUI_TextStyle *text_style, OH_ArkUI_SpanStyle *span_style,
-                                     OH_ArkUI_ParagraphStyle *para_style,
-                                     OH_ArkUI_LineHeightStyle *line_height_style);
+void DestroyTextSpanResources(OH_ArkUI_TextStyle *text_style,
+                              const std::vector<OH_ArkUI_SpanStyle *> &span_styles,
+                              OH_ArkUI_ParagraphStyle *para_style,
+                              OH_ArkUI_LineHeightStyle *line_height_style);
 
 // 把纯文本写入 controller。
 //

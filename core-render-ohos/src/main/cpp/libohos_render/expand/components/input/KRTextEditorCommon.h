@@ -531,12 +531,13 @@ ArkUI_StyledString_Descriptor *BuildImageSpanDescriptor(const std::string &resou
 // 把 span/text/para/lineHeight 四个临时资源传出供调用方统一 Destroy。
 ArkUI_StyledString_Descriptor *BuildPlainTextDescriptor(
     const KRTextEditorState &state, const std::string &text,
-    OH_ArkUI_TextStyle **out_text_style, OH_ArkUI_SpanStyle **out_span_style,
+    OH_ArkUI_TextStyle **out_text_style, std::vector<OH_ArkUI_SpanStyle *> &out_span_styles,
     OH_ArkUI_ParagraphStyle **out_para_style, OH_ArkUI_LineHeightStyle **out_line_height_style);
 
-void DestroyTextSpanResources(OH_ArkUI_TextStyle *text_style, OH_ArkUI_SpanStyle *span_style,
-                                     OH_ArkUI_ParagraphStyle *para_style,
-                                     OH_ArkUI_LineHeightStyle *line_height_style);
+void DestroyTextSpanResources(OH_ArkUI_TextStyle *text_style,
+                              const std::vector<OH_ArkUI_SpanStyle *> &span_styles,
+                              OH_ArkUI_ParagraphStyle *para_style,
+                              OH_ArkUI_LineHeightStyle *line_height_style);
 
 // 把纯文本写入 controller。
 //

@@ -834,7 +834,19 @@ internal class TouchSlopDetector(val orientation: Orientation? = null) {
             totalPositionChange.mainAxis().absoluteValue
         }
 
-        val hasCrossedSlop = inDirection >= touchSlop
+        // A native scroll container (e.g. the ScrollerView behind LazyColumn) reports its
+        // consumption to Compose only after the native scroll has already started. Until then a
+        // row's horizontal draggable observes the same pointer stream and can claim a mostly
+        // vertical scroll gesture as soon as a small horizontal drift crosses the touch slop.
+        // Require the main axis to dominate the cross axis before locking the gesture to
+        // `orientation`, matching the platform's direction-lock behavior.
+        val crossDirection = if (orientation == null) {
+            0f
+        } else {
+            totalPositionChange.crossAxis().absoluteValue
+        }
+        val hasCrossedSlop =
+            inDirection >= touchSlop && (orientation == null || inDirection > crossDirection)
 
         return if (hasCrossedSlop) {
             calculatePostSlopOffset(touchSlop)

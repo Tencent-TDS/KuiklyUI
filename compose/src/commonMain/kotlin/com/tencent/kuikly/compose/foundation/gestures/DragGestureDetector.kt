@@ -813,6 +813,7 @@ internal class TouchSlopDetector(val orientation: Orientation? = null) {
      * The accumulation of drag deltas in this detector.
      */
     private var totalPositionChange: Offset = Offset.Zero
+    private var wasMainAxisDominant: Boolean = false
 
     /**
      * Adds [dragEvent] to this detector. If the accumulated position changes crosses the touch
@@ -828,14 +829,35 @@ internal class TouchSlopDetector(val orientation: Orientation? = null) {
         val positionChange = currentPosition - previousPosition
         totalPositionChange += positionChange
 
-        val inDirection = if (orientation == null) {
-            totalPositionChange.getDistance()
-        } else {
-            totalPositionChange.mainAxis().absoluteValue
+        if (orientation == null) {
+            val inDirection = totalPositionChange.getDistance()
+            return if (inDirection >= touchSlop) {
+                calculatePostSlopOffset(touchSlop)
+            } else {
+                null
+            }
         }
 
-        val hasCrossedSlop = inDirection >= touchSlop
+        // Native scroll containers (e.g. the ScrollerView behind LazyColumn) report their
+        // consumption to Compose only after the native scroll has already started. Require the
+        // main axis to dominate the cross axis before crossing the slop, otherwise a row's
+        // horizontal draggable can claim a mostly vertical scroll gesture.
+        //
+        // Once the main axis becomes dominant, discard the movement accumulated while it was not
+        // dominant. Otherwise the first drag amount would include the whole non-dominant prefix
+        // and make the target jump when the slop is finally crossed. Dominance is evaluated on
+        // the cumulative movement; keep that result after discarding so a reversing frame does
+        // not clear the dominance state.
+        val isMainAxisDominant =
+            totalPositionChange.mainAxis().absoluteValue >
+                totalPositionChange.crossAxis().absoluteValue
+        if (isMainAxisDominant && !wasMainAxisDominant) {
+            totalPositionChange = positionChange
+        }
+        wasMainAxisDominant = isMainAxisDominant
 
+        val hasCrossedSlop = isMainAxisDominant &&
+            totalPositionChange.mainAxis().absoluteValue >= touchSlop
         return if (hasCrossedSlop) {
             calculatePostSlopOffset(touchSlop)
         } else {
@@ -848,6 +870,7 @@ internal class TouchSlopDetector(val orientation: Orientation? = null) {
      */
     fun reset() {
         totalPositionChange = Offset.Zero
+        wasMainAxisDominant = false
     }
 
     private fun calculatePostSlopOffset(touchSlop: Float): Offset {

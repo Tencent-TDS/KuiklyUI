@@ -7,7 +7,7 @@
 
 ## 支持的手势 API
 
-Kuikly 当前重点支持以下手势 API，并与 Jetpack Compose 对齐：
+Kuikly 当前重点支持以下手势 API，基础用法与 Jetpack Compose 对齐（方向锁有额外约束，见注意事项）：
 
 ### 点击手势
 
@@ -181,4 +181,5 @@ fun CombinedClickableExample() {
 
 - **性能考虑**：使用 `pointerInput()` 进行自定义手势处理时，注意避免在回调中进行耗时操作，以免影响手势响应性能。
 - **状态管理**：手势相关的状态（如拖拽偏移量、缩放比例等）应使用 `remember` 和 `mutableStateOf` 管理，确保状态在重组时正确保持。
+- **方向锁**：`draggable()`、`anchoredDraggable()`、`detectHorizontalDragGestures()`、`detectVerticalDragGestures()` 等带方向锁的手势，越过 touch slop 时还要求主轴累计位移大于副轴，并且只从主轴开始占优时重新累计位移，避免把此前非主轴主导的位移计入首个拖动增量。这一点与 Jetpack Compose 只检查主轴位移不同，用于避免竖向滚动容器里行内横向手势误触发；`detectDragGestures()` 等不锁方向的手势不受影响。
 - **⚠️ 重要**：`pointerInput(key)` 的闭包会捕获创建时的变量值。如果闭包内需要读取外部状态，必须将该状态作为 key 参数，否则读取到的永远是旧值，会导致点击/触摸事件看起来"失效"。详见 [FAQ - 点击事件失效/状态不更新](./faq.md#1-点击事件失效--触摸手势获取不到最新状态)。

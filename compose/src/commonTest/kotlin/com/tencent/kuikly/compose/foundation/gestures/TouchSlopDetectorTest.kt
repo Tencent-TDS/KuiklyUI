@@ -19,6 +19,7 @@ import com.tencent.kuikly.compose.ui.geometry.Offset
 import com.tencent.kuikly.compose.ui.input.pointer.PointerId
 import com.tencent.kuikly.compose.ui.input.pointer.PointerInputChange
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -30,7 +31,10 @@ class TouchSlopDetectorTest {
     fun horizontalDetectorAcceptsHorizontalDrag() {
         val detector = TouchSlopDetector(Orientation.Horizontal)
 
-        assertNotNull(detector.addPointerInputChange(change(20f, 0f), touchSlop))
+        assertEquals(
+            Offset(2f, 0f),
+            detector.addPointerInputChange(change(20f, 0f), touchSlop),
+        )
     }
 
     @Test
@@ -42,7 +46,7 @@ class TouchSlopDetectorTest {
     }
 
     @Test
-    fun horizontalDetectorAccumulatesUntilHorizontalDominates() {
+    fun horizontalDetectorStartsFromDominanceTransition() {
         val detector = TouchSlopDetector(Orientation.Horizontal)
 
         assertNull(
@@ -57,11 +61,26 @@ class TouchSlopDetectorTest {
                 touchSlop,
             )
         )
-        assertNotNull(
+        assertEquals(
+            Offset(7f, 0f),
             detector.addPointerInputChange(
                 change(55f, 40f, previousX = 30f, previousY = 40f),
                 touchSlop,
-            )
+            ),
+        )
+    }
+
+    @Test
+    fun horizontalDetectorDropsPreDominanceMovement() {
+        val detector = TouchSlopDetector(Orientation.Horizontal)
+
+        assertNull(detector.addPointerInputChange(change(80f, 100f), touchSlop))
+        assertEquals(
+            Offset(22f, 0f),
+            detector.addPointerInputChange(
+                change(120f, 100f, previousX = 80f, previousY = 100f),
+                touchSlop,
+            ),
         )
     }
 
@@ -69,7 +88,10 @@ class TouchSlopDetectorTest {
     fun horizontalDetectorAcceptsHorizontalDragWhenCrossAxisAlsoCrossesSlop() {
         val detector = TouchSlopDetector(Orientation.Horizontal)
 
-        assertNotNull(detector.addPointerInputChange(change(40f, 30f), touchSlop))
+        assertEquals(
+            Offset(22f, 30f),
+            detector.addPointerInputChange(change(40f, 30f), touchSlop),
+        )
     }
 
     @Test
@@ -83,7 +105,10 @@ class TouchSlopDetectorTest {
     fun verticalDetectorAcceptsVerticalDrag() {
         val detector = TouchSlopDetector(Orientation.Vertical)
 
-        assertNotNull(detector.addPointerInputChange(change(25f, 40f), touchSlop))
+        assertEquals(
+            Offset(25f, 22f),
+            detector.addPointerInputChange(change(25f, 40f), touchSlop),
+        )
     }
 
     @Test
@@ -100,13 +125,18 @@ class TouchSlopDetectorTest {
     }
 
     @Test
-    fun resetClearsAccumulatedCrossAxisMovement() {
+    fun resetClearsAccumulatedMovement() {
         val detector = TouchSlopDetector(Orientation.Horizontal)
 
-        assertNull(detector.addPointerInputChange(change(25f, 40f), touchSlop))
+        assertNotNull(detector.addPointerInputChange(change(20f, 0f), touchSlop))
         detector.reset()
 
-        assertNotNull(detector.addPointerInputChange(change(20f, 0f), touchSlop))
+        assertNull(
+            detector.addPointerInputChange(
+                change(30f, 0f, previousX = 20f, previousY = 0f),
+                touchSlop,
+            )
+        )
     }
 
     private fun change(

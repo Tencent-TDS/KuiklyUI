@@ -845,15 +845,14 @@ internal class TouchSlopDetector(val orientation: Orientation? = null) {
         //
         // Once the main axis becomes dominant, discard the movement accumulated while it was not
         // dominant. Otherwise the first drag amount would include the whole non-dominant prefix
-        // and make the target jump when the slop is finally crossed.
-        var isMainAxisDominant =
+        // and make the target jump when the slop is finally crossed. Dominance is evaluated on
+        // the cumulative movement; keep that result after discarding so a reversing frame does
+        // not clear the dominance state.
+        val isMainAxisDominant =
             totalPositionChange.mainAxis().absoluteValue >
                 totalPositionChange.crossAxis().absoluteValue
         if (isMainAxisDominant && !wasMainAxisDominant) {
             totalPositionChange = positionChange
-            isMainAxisDominant =
-                totalPositionChange.mainAxis().absoluteValue >
-                    totalPositionChange.crossAxis().absoluteValue
         }
         wasMainAxisDominant = isMainAxisDominant
 

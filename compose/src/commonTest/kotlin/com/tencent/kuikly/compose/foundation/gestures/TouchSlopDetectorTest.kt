@@ -85,6 +85,46 @@ class TouchSlopDetectorTest {
     }
 
     @Test
+    fun horizontalDetectorKeepsDominanceAcrossReversalFrame() {
+        val detector = TouchSlopDetector(Orientation.Horizontal)
+
+        assertNull(detector.addPointerInputChange(change(25f, 40f), touchSlop))
+        assertNull(
+            detector.addPointerInputChange(
+                change(35f, 5f, previousX = 25f, previousY = 40f),
+                touchSlop,
+            )
+        )
+        assertEquals(
+            Offset(22f, -35f),
+            detector.addPointerInputChange(
+                change(65f, 5f, previousX = 35f, previousY = 5f),
+                touchSlop,
+            ),
+        )
+    }
+
+    @Test
+    fun horizontalDetectorDominanceCanFlipAndReturn() {
+        val detector = TouchSlopDetector(Orientation.Horizontal)
+
+        assertNull(detector.addPointerInputChange(change(10f, 0f), touchSlop))
+        assertNull(
+            detector.addPointerInputChange(
+                change(15f, 20f, previousX = 10f, previousY = 0f),
+                touchSlop,
+            )
+        )
+        assertEquals(
+            Offset(7f, 0f),
+            detector.addPointerInputChange(
+                change(40f, 20f, previousX = 15f, previousY = 20f),
+                touchSlop,
+            ),
+        )
+    }
+
+    @Test
     fun horizontalDetectorAcceptsHorizontalDragWhenCrossAxisAlsoCrossesSlop() {
         val detector = TouchSlopDetector(Orientation.Horizontal)
 
@@ -99,6 +139,26 @@ class TouchSlopDetectorTest {
         val detector = TouchSlopDetector(Orientation.Vertical)
 
         assertNull(detector.addPointerInputChange(change(40f, 25f), touchSlop))
+    }
+
+    @Test
+    fun verticalDetectorStartsFromDominanceTransition() {
+        val detector = TouchSlopDetector(Orientation.Vertical)
+
+        assertNull(detector.addPointerInputChange(change(0f, 10f), touchSlop))
+        assertNull(
+            detector.addPointerInputChange(
+                change(20f, 15f, previousX = 0f, previousY = 10f),
+                touchSlop,
+            )
+        )
+        assertEquals(
+            Offset(0f, 12f),
+            detector.addPointerInputChange(
+                change(20f, 45f, previousX = 20f, previousY = 15f),
+                touchSlop,
+            ),
+        )
     }
 
     @Test

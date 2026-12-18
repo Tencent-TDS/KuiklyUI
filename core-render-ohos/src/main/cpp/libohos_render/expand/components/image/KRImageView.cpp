@@ -182,8 +182,7 @@ bool KRImageView::ResetProp(const std::string &prop_key) {
         kuikly::util::ResetArkUIImageBlurRadius(GetNode());
         didHanded = true;
     } else if (kuikly::util::isEqual(prop_key, kPropNameTintColor)) {
-        kuikly::util::ResetArkUIImageTintColor(GetNode());
-        didHanded = true;
+        didHanded = ResetTintColor();
     } else if (kuikly::util::isEqual(prop_key, kPropNameColorFilter)) {
         didHanded = ResetColorFilter();
     } else if (kuikly::util::isEqual(prop_key, kPropNameCapInsets)) {
@@ -364,40 +363,58 @@ bool KRImageView::SetBlurRadius(const KRAnyValue &value) {
 }
 
 bool KRImageView::SetTintColor(const KRAnyValue &value) {
-    auto valueStr = value->toAsciiString();
-    if (valueStr.empty()) {
-        kuikly::util::ResetArkUIImageTintColor(GetNode());
-    } else {
-        auto argb = kuikly::util::ToArgb(valueStr);
-        kuikly::util::SetArkUIImageTintColor(GetNode(), argb);
-    }
+    tint_color_ = value->toAsciiString();
+    ApplyTintOrColorFilter();
+    return true;
+}
+
+bool KRImageView::ResetTintColor() {
+    tint_color_.clear();
+    ApplyTintOrColorFilter();
     return true;
 }
 
 bool KRImageView::SetColorFilter(const KRAnyValue &value) {
     std::string matrix_str = value->toAsciiString();
-    if (matrix_str.empty()) {
-        kuikly::util::ResetArkUIImageColorFilter(GetNode());
-        return true;
-    }
-    std::vector<float> matrix;
-    matrix.reserve(20);
-    std::istringstream ss(matrix_str);
-    std::string token;
-    while (std::getline(ss, token, '|')) {
-        try {
-            matrix.push_back(std::stof(token));
-        } catch (...) {
-            matrix.push_back(0.f);
+    color_filter_matrix_.clear();
+    if (!matrix_str.empty()) {
+        std::vector<float> matrix;
+        matrix.reserve(20);
+        std::istringstream ss(matrix_str);
+        std::string token;
+        while (std::getline(ss, token, '|')) {
+            try {
+                matrix.push_back(std::stof(token));
+            } catch (...) {
+                matrix.push_back(0.f);
+            }
+        }
+        if (matrix.size() >= 20) {
+            color_filter_matrix_ = std::move(matrix);
         }
     }
-    kuikly::util::SetArkUIImageColorFilter(GetNode(), matrix);
+    ApplyTintOrColorFilter();
     return true;
 }
 
 bool KRImageView::ResetColorFilter() {
-    kuikly::util::ResetArkUIImageColorFilter(GetNode());
+    color_filter_matrix_.clear();
+    ApplyTintOrColorFilter();
     return true;
+}
+
+void KRImageView::ApplyTintOrColorFilter() {
+    // tintColor 与 colorFilter 共用 ArkUI 的 NODE_IMAGE_COLOR_FILTER 属性，
+    // 按与 Android / iOS 一致的优先级（tintColor 优先于 colorFilter）统一应用或重置，
+    // 避免清除其中一个属性时误清空另一个有效属性。
+    if (!tint_color_.empty()) {
+        auto argb = kuikly::util::ToArgb(tint_color_);
+        kuikly::util::SetArkUIImageTintColor(GetNode(), argb);
+    } else if (color_filter_matrix_.size() >= 20) {
+        kuikly::util::SetArkUIImageColorFilter(GetNode(), color_filter_matrix_);
+    } else {
+        kuikly::util::ResetArkUIImageColorFilter(GetNode());
+    }
 }
 
 static ArkUI_NodeHandle CreateNodeBackgroundImage(const std::string &cssBackgroundImage) {

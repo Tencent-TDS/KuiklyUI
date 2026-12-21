@@ -27,12 +27,14 @@ target 'KuiklyTest' do
 
 inhibit_all_warnings!
 
-pod 'OpenKuiklyIOSRender', 'KUIKLY_RENDER_VERSION'
+# pod 'OpenKuiklyIOSRender', 'KUIKLY_RENDER_VERSION'
+pod 'OpenKuiklyIOSRender', :git => 'https://github.com/Tencent-TDS/KuiklyUI.git', :tag => 'KUIKLY_RENDER_VERSION'
 end
 ```
 
 :::tip 提示
-* KUIKLY_RENDER_VERSION 需要替换为实际的 Kuikly 版本号，在这里[查看最新版本](../ChangeLog/changelog.md)
+* **从 `2.33.0` 起**请通过上述 GitHub `:git` + `:tag` 方式拉取 `OpenKuiklyIOSRender`（CocoaPods 官方源在 `2.32.0` 之后不再支持更新）
+* `KUIKLY_RENDER_VERSION` 需要替换为实际的 Kuikly 版本号，在这里[查看最新版本](../ChangeLog/changelog.md)
 * 版本号需要和[KMP跨端工程](common.md)保持一致
 :::
 
@@ -587,7 +589,7 @@ target 'KuiklyTest' do
 
 inhibit_all_warnings!
 
-pod 'OpenKuiklyIOSRender', 'KUIKLY_RENDER_VERSION'
+pod 'OpenKuiklyIOSRender', :git => 'https://github.com/Tencent-TDS/KuiklyUI.git', :tag => 'KUIKLY_RENDER_VERSION'
 pod 'shared', :path => '/Users/XXX/workspace/TestKuikly/shared' # 本地存放Kuikly业务代码工程路径
 end
 

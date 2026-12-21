@@ -43,6 +43,49 @@
     pthread_rwlock_t _moduleRWLock;
 }
 
+#pragma mark - Pixel Alignment
+
+static inline CGFloat KRCurrentDisplayScale(UIView * _Nullable rootView) {
+#if TARGET_OS_OSX // [macOS]
+    CGFloat scale = rootView.window.backingScaleFactor;
+    if (scale <= 0.0) {
+        scale = [NSScreen mainScreen].backingScaleFactor ?: 1.0;
+    }
+    return scale;
+#else
+    CGFloat scale = rootView.window.screen.scale;
+    if (scale <= 0.0) {
+        scale = [UIScreen mainScreen].scale;
+    }
+    return scale;
+#endif
+}
+
+/**
+ * 对四条边分别做物理像素四舍五入，再反算宽高（与 Android / OHOS 口径一致）。
+ * 1) 避免 origin 与 size 独立取整导致相邻 View 接缝处出现 1px 缝隙或重叠；
+ * 2) 全程使用 double 计算并在像素域做减法，避免 float 累积误差及三分之一小数相减误差；
+ * 3) 消除亚像素 frame 叠加 layer.mask 未抗锯齿时的圆角直边裁切。
+ */
+static inline CGRect KRPixelAlignRect(CGRect rect, CGFloat scale) {
+    if (scale <= 0.0 || CGRectIsNull(rect) || CGRectIsInfinite(rect)) {
+        return rect;
+    }
+    double s = (double)scale;
+    double x = (double)rect.origin.x;
+    double y = (double)rect.origin.y;
+    double w = (double)rect.size.width;
+    double h = (double)rect.size.height;
+    if (!isfinite(x) || !isfinite(y) || !isfinite(w) || !isfinite(h)) {
+        return rect;
+    }
+    double leftPx = round(x * s);
+    double topPx = round(y * s);
+    double rightPx = round((x + w) * s);
+    double bottomPx = round((y + h) * s);
+    return CGRectMake(leftPx / s, topPx / s, (rightPx - leftPx) / s, (bottomPx - topPx) / s);
+}
+
 #pragma mark - KuiklyRenderLayerProtocol
 
 Class _Nullable KRClassFromString(NSString *aClassName) {
@@ -97,8 +140,9 @@ Class _Nullable KRClassFromString(NSString *aClassName) {
 
 - (void)setRenderViewFrameWithTag:(NSNumber *)tag frame:(CGRect)frame {
     NSAssert([NSThread isMainThread], @"should call on main thread");
+    CGRect alignedFrame = KRPixelAlignRect(frame, KRCurrentDisplayScale(_rootView));
     id<KuiklyRenderViewExportProtocol> viewHandler = [self p_renderViewHandlerWithTag:tag];
-    [viewHandler hrv_setPropWithKey:@"frame" propValue:@(frame)];
+    [viewHandler hrv_setPropWithKey:@"frame" propValue:@(alignedFrame)];
 }
 
 - (void)removeRenderViewWithTag:(NSNumber *)tag {

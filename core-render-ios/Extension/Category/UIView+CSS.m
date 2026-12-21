@@ -243,7 +243,8 @@ static const NSInteger KRDefaultKeyboardAnimationCurve = 7;
 
 - (void)setCss_transform:(NSString *)css_transform {
     css_transform = [UIView css_string:css_transform];
-    // 使用内容比较而非指针比较，避免新构造的等值 transform 字符串重复触发 applyToView:
+    // 使用内容比较而非指针比较，避免新构造的等值 transform 字符串重复触发 applyToView:；
+    // 保留 != 用于拦截双 nil（Objective-C 中 [nil isEqualToString:nil] 返回 NO）以及同指针快速短路
     if (self.css_transform != css_transform && ![self.css_transform isEqualToString:css_transform]) {
         CSSTransform *oldTransform = self.css_transformImp;
         if (css_transform == nil) {

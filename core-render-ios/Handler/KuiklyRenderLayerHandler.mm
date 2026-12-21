@@ -45,6 +45,8 @@
 
 #pragma mark - Pixel Alignment
 
+// 优先取宿主窗口所在屏幕的 scale（未上窗口时回退 mainScreen），以匹配 Core Animation 实际吸附的物理像素；
+// 既有链路（如 KRDensity / UIView+CSS）仍使用 mainScreen.scale，多屏口径暂不在此处扩散改造。
 static inline CGFloat KRCurrentDisplayScale(UIView * _Nullable rootView) {
 #if TARGET_OS_OSX // [macOS]
     CGFloat scale = rootView.window.backingScaleFactor;
@@ -62,10 +64,12 @@ static inline CGFloat KRCurrentDisplayScale(UIView * _Nullable rootView) {
 }
 
 /**
- * 对四条边分别做物理像素四舍五入，再反算宽高（与 Android / OHOS 口径一致）。
+ * 对四条边分别做物理像素四舍五入，再反算宽高：
  * 1) 避免 origin 与 size 独立取整导致相邻 View 接缝处出现 1px 缝隙或重叠；
  * 2) 全程使用 double 计算并在像素域做减法，避免 float 累积误差及三分之一小数相减误差；
- * 3) 消除亚像素 frame 叠加 layer.mask 未抗锯齿时的圆角直边裁切。
+ * 3) 消除亚像素 frame 叠加 layer.mask 未抗锯齿时的圆角直边裁切；
+ * 4) 四边取整反算策略与 Android / OHOS 一致；取整函数使用 round()（半数远离 0），与 OHOS std::round
+ *    保持正负对称一致（Android roundToInt() 为半数向 +∞，仅在精确负半像素处差 1px）。
  */
 static inline CGRect KRPixelAlignRect(CGRect rect, CGFloat scale) {
     if (scale <= 0.0 || CGRectIsNull(rect) || CGRectIsInfinite(rect)) {

@@ -283,11 +283,6 @@ ArkUI_StyledString_Descriptor *BuildPlainTextDescriptor(
         OH_ArkUI_SpanStyle_Destroy(text_span_style);
         OH_ArkUI_TextStyle_Destroy(*out_text_style);
         *out_text_style = nullptr;
-        if (*out_para_style) {
-            OH_ArkUI_ParagraphStyle_Destroy(*out_para_style);
-            *out_para_style = nullptr;
-        }
-        return nullptr;
     }
 
     float lh = ResolveLineHeightVp(state);
@@ -335,6 +330,9 @@ ArkUI_StyledString_Descriptor *BuildPlainTextDescriptor(
     }
     // 注意：span 数量不能传 0（即便 u16_len == 0 也保留覆盖 [0, 0) 的 span），
     // 否则系统侧 SetStyledString 不会把文本写入节点，导致 setText("") 清空无效。
+    if (span_style_refs.empty()) {
+        return nullptr;
+    }
     return OH_ArkUI_StyledString_Descriptor_CreateWithString(
         text.c_str(), span_style_refs.data(), static_cast<int32_t>(span_style_refs.size()));
 }

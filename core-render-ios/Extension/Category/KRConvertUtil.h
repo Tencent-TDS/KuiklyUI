@@ -71,6 +71,12 @@ typedef NS_ENUM(NSInteger, KRTextDecorationLineType) {
 
 + (void)hr_setStartPointAndEndPointWithLayer:(CAGradientLayer *)layer direction:(CSSGradientDirection)direction;
 
+/// 归一化线性渐变中的全透明色标（alpha == 0），使 iOS/macOS 非预乘 Alpha 插值效果与 Android/Web 对齐：
+/// - 仅检查紧邻色标（i - 1 / i + 1），单侧可见时继承该侧 RGB；
+/// - 两侧均为不同 RGB 的紧邻可见色标时，在同一 location 拆分为两个透明色标分别继承左右 RGB。
++ (void)hr_normalizeTransparentGradientCGColors:(NSMutableArray *)cgColors
+                                      locations:(NSMutableArray<NSNumber *> *)locations;
+
 + (UIBezierPath *)hr_bezierPathWithRoundedRect:(CGRect)rect
                            topLeftCornerRadius:(CGFloat)topLeftCornerRadius
                            topRightCornerRadius:(CGFloat)topRightCornerRadius

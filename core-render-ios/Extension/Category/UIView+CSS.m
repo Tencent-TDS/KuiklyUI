@@ -1460,6 +1460,7 @@ static const NSInteger KRDefaultKeyboardAnimationCurve = 7;
         [_colors addObject:(__bridge id)color.CGColor];
         [_locations addObject:@([colorAndStop.lastObject floatValue])];
     }
+    [KRConvertUtil hr_normalizeTransparentGradientCGColors:_colors locations:_locations];
     return YES;
 }
 

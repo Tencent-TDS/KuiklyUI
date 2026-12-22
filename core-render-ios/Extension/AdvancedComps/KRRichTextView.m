@@ -761,14 +761,16 @@ NSString *const kGradientInfoKeyGlobalRange = @"globalRange";
     for (UIColor *color in info.colors) {
         [cgColors addObject:(__bridge id)(color.CGColor)];
     }
+    NSMutableArray<NSNumber *> *normalizedLocations = [info.locations mutableCopy];
+    [KRConvertUtil hr_normalizeTransparentGradientCGColors:cgColors locations:normalizedLocations];
     
-    NSUInteger locationsCount = info.locations.count;
+    NSUInteger locationsCount = normalizedLocations.count;
     CGFloat *locations = (CGFloat *)malloc(sizeof(CGFloat) * locationsCount);
     if (!locations) {
         return nil;
     }
     for (NSUInteger i = 0; i < locationsCount; i++) {
-        locations[i] = [info.locations[i] floatValue];
+        locations[i] = [normalizedLocations[i] floatValue];
     }
     
     // 通过 CAGradientLayer 计算渐变方向对应的起点和终点

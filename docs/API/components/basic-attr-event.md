@@ -84,7 +84,7 @@ enum class Direction(value: Int) {
 :::tip 注意
 - **渐变颜色终止位置，在Android平台，只有API >= 29才生效**
 - iOS 端若**同时设置** background 与 backgroundLinearGradient，将**只显示渐变背景**。如需显示纯色背景，需清除backgroundLinearGradient的值。
-- 透明色标归一化：全透明（`alpha == 0`）的 hex 色标（如 `Color.TRANSPARENT` / Compose `Color.Transparent`）会在 Core 层自动继承紧邻可见色标的 RGB；若夹在两个不同 RGB 的可见色标之间，会在同一 `stop` 拆分为两个透明色标，从而使 Android、iOS、鸿蒙、Web 四端线性渐变表现对齐。**边界**：区间两端为可见色标（`alpha > 0`）、RGB 不同且 `alpha` 不相同（例如一端半透明、另一端不透明）的组合仍受平台插值策略影响，宿主扩展颜色字符串（如 token）不做改写。
+- 透明色标归一化：iOS / 鸿蒙 Render 层会在解析颜色后自动将全透明（`alpha == 0`）色标的 RGB 归一化为紧邻可见色标的 RGB（同时支持普通 hex 色与宿主扩展颜色 token）；若夹在两个不同 RGB 的可见色标之间，会在同一 `stop` 拆分为两个透明色标，从而使 Android、iOS、鸿蒙、Web 四端线性渐变表现对齐。**边界**：区间两端为可见色标（`alpha > 0`）、RGB 不同且 `alpha` 不相同（例如一端半透明、另一端不透明）的组合仍受平台插值策略影响。
 :::
 
 ::: tabs

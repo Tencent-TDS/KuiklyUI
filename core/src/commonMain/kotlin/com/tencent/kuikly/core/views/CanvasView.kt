@@ -19,7 +19,6 @@ import com.tencent.kuikly.core.base.Attr
 import com.tencent.kuikly.core.base.BaseObject
 import com.tencent.kuikly.core.base.Color
 import com.tencent.kuikly.core.base.ColorStop
-import com.tencent.kuikly.core.base.normalizeTransparentColorStops
 import com.tencent.kuikly.core.base.DeclarativeBaseView
 import com.tencent.kuikly.core.base.RenderView
 import com.tencent.kuikly.core.base.ViewConst
@@ -751,9 +750,8 @@ class CanvasLinearGradient(val x0: Float, val y0: Float, val x1: Float, val y1: 
     }
 
     override fun toString(): String {
-        val normalizedStops = normalizeTransparentColorStops(colorStops)
         var colorStopStr = ""
-        for (item in normalizedStops) {
+        for (item in colorStops) {
             colorStopStr += "$item,"
         }
         if (colorStopStr.isNotEmpty()) {

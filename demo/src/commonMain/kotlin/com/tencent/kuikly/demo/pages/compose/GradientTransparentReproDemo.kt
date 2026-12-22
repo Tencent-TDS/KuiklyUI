@@ -103,7 +103,7 @@ private fun GradientTransparentReproContent() {
         item {
             SectionCard(
                 title = "A. 核心修复区：Alpha=0 ↔ 可见色标",
-                subtitle = "所有全透明端点都会经 Core 层归一化为相邻可见色 RGB，三端应与 Android 预乘效果一致。",
+                subtitle = "所有全透明端点都会经 iOS/鸿蒙 Render 层归一化为紧邻可见色 RGB，三端应与 Android 预乘效果一致。",
             ) {
                 GradientSample("A1. 红底: Transparent → White（原问题）", BgRed,
                     Brush.horizontalGradient(listOf(TBlack, Color.White)), 64.dp, "你好，今天想练什么？")
@@ -261,7 +261,7 @@ private fun GradientTransparentReproContent() {
         item {
             SectionCard(
                 title = "G. Compose 文字渐变 & Canvas 线性渐变",
-                subtitle = "验证 SpanStyle(brush) 与 Canvas.drawRect(brush) 均走 Core 归一化。",
+                subtitle = "验证 SpanStyle(brush) 与 Canvas.drawRect(brush) 均走 Render 层归一化。",
             ) {
                 Box(
                     modifier = Modifier

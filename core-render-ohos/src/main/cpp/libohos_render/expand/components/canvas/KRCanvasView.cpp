@@ -31,6 +31,7 @@
 #include "libohos_render/expand/modules/cache/KRMemoryCacheModule.h"
 #include "libohos_render/utils/KRColor.h"
 #include "libohos_render/utils/KRJSONObject.h"
+#include "libohos_render/utils/KRLinearGradientParser.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -193,6 +194,7 @@ void processColorStops(const std::string &colorStopsStr, std::vector<uint32_t> &
         colors.push_back(kuikly::util::ConvertToHexColor(colorAndStop[0]));
         locations.push_back(std::stof(colorAndStop[1]));
     }
+    kuikly::util::KRLinearGradientParser::NormalizeTransparentColorStops(colors, locations);
 }
 
 OH_Drawing_ShaderEffect *parseGradientStyle(const std::string &style) {

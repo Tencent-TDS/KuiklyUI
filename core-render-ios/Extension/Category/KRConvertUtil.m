@@ -1209,6 +1209,8 @@ const NSString *lineargradientPrefix = @"linear-gradient(";
         return;
     }
 
+    [self hr_normalizeTransparentGradientCGColors:colors locations:locations];
+
     // 3. 计算渐变起点和终点
     CGPoint startPoint = CGPointZero;
     CGPoint endPoint = CGPointZero;
@@ -1245,6 +1247,158 @@ const NSString *lineargradientPrefix = @"linear-gradient(";
 }
 
 #endif
+
+static BOOL KRConvertCGColorToRGBA(CGColorRef cgColor, CGFloat *r, CGFloat *g, CGFloat *b, CGFloat *a) {
+    if (!cgColor) {
+        return NO;
+    }
+    CGColorSpaceRef space = CGColorGetColorSpace(cgColor);
+    CGColorSpaceModel model = space ? CGColorSpaceGetModel(space) : kCGColorSpaceModelUnknown;
+    const CGFloat *components = CGColorGetComponents(cgColor);
+    size_t count = CGColorGetNumberOfComponents(cgColor);
+    if (model == kCGColorSpaceModelRGB && count >= 4) {
+        *r = components[0];
+        *g = components[1];
+        *b = components[2];
+        *a = components[3];
+        return YES;
+    }
+    if (model == kCGColorSpaceModelMonochrome && count >= 2) {
+        *r = components[0];
+        *g = components[0];
+        *b = components[0];
+        *a = components[1];
+        return YES;
+    }
+    CGColorSpaceRef rgbSpace = CGColorSpaceCreateDeviceRGB();
+    CGColorRef rgbColor = CGColorCreateCopyByMatchingToColorSpace(rgbSpace, kCGRenderingIntentDefault, cgColor, NULL);
+    CGColorSpaceRelease(rgbSpace);
+    if (rgbColor) {
+        const CGFloat *rgbComponents = CGColorGetComponents(rgbColor);
+        size_t rgbCount = CGColorGetNumberOfComponents(rgbColor);
+        BOOL ok = NO;
+        if (rgbCount >= 4) {
+            *r = rgbComponents[0];
+            *g = rgbComponents[1];
+            *b = rgbComponents[2];
+            *a = rgbComponents[3];
+            ok = YES;
+        }
+        CGColorRelease(rgbColor);
+        return ok;
+    }
+    return NO;
+}
+
+static BOOL KRConvertCGColorHasSameRGB(CGColorRef lhs, CGColorRef rhs) {
+    CGFloat lr = 0, lg = 0, lb = 0, la = 0;
+    CGFloat rr = 0, rg = 0, rb = 0, ra = 0;
+    if (!KRConvertCGColorToRGBA(lhs, &lr, &lg, &lb, &la) ||
+        !KRConvertCGColorToRGBA(rhs, &rr, &rg, &rb, &ra)) {
+        return NO;
+    }
+    const CGFloat kEpsilon = 1e-4;
+    return fabs(lr - rr) <= kEpsilon && fabs(lg - rg) <= kEpsilon && fabs(lb - rb) <= kEpsilon;
+}
+
++ (void)hr_normalizeTransparentGradientCGColors:(NSMutableArray *)cgColors
+                                      locations:(NSMutableArray<NSNumber *> *)locations {
+    if (!cgColors || !locations || cgColors.count < 2 || cgColors.count != locations.count) {
+        return;
+    }
+    NSUInteger count = cgColors.count;
+    // 零分配快路径：仅在首次需要改写时分配结果数组
+    NSMutableArray *resultColors = nil;
+    NSMutableArray<NSNumber *> *resultLocations = nil;
+
+    for (NSUInteger i = 0; i < count; i++) {
+        CGColorRef current = (__bridge CGColorRef)cgColors[i];
+        CGFloat cr = 0, cg = 0, cb = 0, ca = 0;
+        if (!KRConvertCGColorToRGBA(current, &cr, &cg, &cb, &ca) || ca > 0.0) {
+            if (resultColors) {
+                [resultColors addObject:cgColors[i]];
+                [resultLocations addObject:locations[i]];
+            }
+            continue;
+        }
+
+        CGColorRef prevVisible = NULL;
+        if (i > 0) {
+            CGColorRef prev = (__bridge CGColorRef)cgColors[i - 1];
+            CGFloat pr = 0, pg = 0, pb = 0, pa = 0;
+            if (KRConvertCGColorToRGBA(prev, &pr, &pg, &pb, &pa) && pa > 0.0) {
+                prevVisible = prev;
+            }
+        }
+        CGColorRef nextVisible = NULL;
+        if (i + 1 < count) {
+            CGColorRef next = (__bridge CGColorRef)cgColors[i + 1];
+            CGFloat nr = 0, ng = 0, nb = 0, na = 0;
+            if (KRConvertCGColorToRGBA(next, &nr, &ng, &nb, &na) && na > 0.0) {
+                nextVisible = next;
+            }
+        }
+
+        BOOL needSplit = (prevVisible != NULL && nextVisible != NULL && !KRConvertCGColorHasSameRGB(prevVisible, nextVisible));
+        CGColorRef singleTarget = NULL;
+        if (!needSplit) {
+            if (prevVisible != NULL) {
+                singleTarget = prevVisible;
+            } else if (nextVisible != NULL) {
+                singleTarget = nextVisible;
+            }
+        }
+
+        BOOL changed = needSplit || (singleTarget != NULL && !KRConvertCGColorHasSameRGB(current, singleTarget));
+        if (!changed) {
+            if (resultColors) {
+                [resultColors addObject:cgColors[i]];
+                [resultLocations addObject:locations[i]];
+            }
+            continue;
+        }
+
+        if (!resultColors) {
+            resultColors = [NSMutableArray arrayWithCapacity:count + 1];
+            resultLocations = [NSMutableArray arrayWithCapacity:count + 1];
+            for (NSUInteger j = 0; j < i; j++) {
+                [resultColors addObject:cgColors[j]];
+                [resultLocations addObject:locations[j]];
+            }
+        }
+
+        NSNumber *stop = locations[i];
+        if (needSplit) {
+            CGColorRef leftCopy = CGColorCreateCopyWithAlpha(prevVisible, 0.0);
+            CGColorRef rightCopy = CGColorCreateCopyWithAlpha(nextVisible, 0.0);
+            if (leftCopy && rightCopy) {
+                [resultColors addObject:CFBridgingRelease(leftCopy)];
+                [resultLocations addObject:stop];
+                [resultColors addObject:CFBridgingRelease(rightCopy)];
+                [resultLocations addObject:stop];
+            } else {
+                if (leftCopy) CGColorRelease(leftCopy);
+                if (rightCopy) CGColorRelease(rightCopy);
+                [resultColors addObject:cgColors[i]];
+                [resultLocations addObject:stop];
+            }
+        } else {
+            CGColorRef targetCopy = CGColorCreateCopyWithAlpha(singleTarget, 0.0);
+            if (targetCopy) {
+                [resultColors addObject:CFBridgingRelease(targetCopy)];
+                [resultLocations addObject:stop];
+            } else {
+                [resultColors addObject:cgColors[i]];
+                [resultLocations addObject:stop];
+            }
+        }
+    }
+
+    if (resultColors) {
+        [cgColors setArray:resultColors];
+        [locations setArray:resultLocations];
+    }
+}
 
 + (UIColor *)clampSelectionColorAlpha:(UIColor *)color {
     if (!color) return nil;

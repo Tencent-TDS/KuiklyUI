@@ -31,6 +31,11 @@ class KRLinearGradientParser : public std::enable_shared_from_this<KRLinearGradi
  public:
     bool ParseFromCssLinearGradient(const std::string &cssGradient);
 
+    // 归一化线性渐变中的全透明色标（alpha == 0），使鸿蒙非预乘 Alpha 插值效果与 Android/Web 对齐：
+    // - 仅检查紧邻色标（i - 1 / i + 1），单侧可见时继承该侧 RGB；
+    // - 两侧均为不同 RGB 的紧邻可见色标时，在同一 location 拆分为两个透明色标分别继承左右 RGB。
+    static void NormalizeTransparentColorStops(std::vector<uint32_t> &colors, std::vector<float> &locations);
+
     // 添加访问器方法
     const std::vector<uint32_t> &GetColors() const {
         return colors;

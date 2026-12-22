@@ -475,6 +475,7 @@ typedef void (^KRPathRenderAction)(CGContextRef context, CGMutablePathRef path);
         [colors addObject:(__bridge id)color.CGColor];
         [locations addObject:@([colorAndStop.lastObject floatValue])];
     }
+    [KRConvertUtil hr_normalizeTransparentGradientCGColors:colors locations:locations];
     [self addRenderAction:^(CGContextRef context, CGMutablePathRef path) {
         CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
         CGFloat locationsC[locations.count];
@@ -651,6 +652,7 @@ typedef void (^KRPathRenderAction)(CGContextRef context, CGMutablePathRef path);
         [colors addObject:(__bridge id)color.CGColor];
         [locations addObject:@([colorAndStop.lastObject floatValue])];
     }
+    [KRConvertUtil hr_normalizeTransparentGradientCGColors:colors locations:locations];
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
     CGFloat locationsC[locations.count];
     for (NSInteger i = 0; i < locations.count; i++) {

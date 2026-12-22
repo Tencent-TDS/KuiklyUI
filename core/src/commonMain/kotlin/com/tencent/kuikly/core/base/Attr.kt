@@ -19,6 +19,7 @@ import com.tencent.kuikly.core.base.attr.AccessibilityRole
 import com.tencent.kuikly.core.base.attr.ClipPathBuilder
 import com.tencent.kuikly.core.base.attr.ILayoutAttr
 import com.tencent.kuikly.core.base.attr.IStyleAttr
+import com.tencent.kuikly.core.collection.fastArrayListOf
 import com.tencent.kuikly.core.collection.fastHashMapOf
 import com.tencent.kuikly.core.collection.fastLinkedMapOf
 import com.tencent.kuikly.core.collection.toFastMap
@@ -221,8 +222,9 @@ open class Attr : Props(), IStyleAttr, ILayoutAttr {
         direction: Direction,
         vararg colorStops: ColorStop
     ): Attr {
+        val normalizedStops = normalizeTransparentColorStops(colorStops.asList())
         var cssLinearGradient = "linear-gradient(${direction.ordinal}"
-        for (color in colorStops) {
+        for (color in normalizedStops) {
             cssLinearGradient += ",$color"
         }
         cssLinearGradient += ")"
@@ -742,6 +744,56 @@ class ColorStop(val color: Color, val stopIn01: Float) {
     override fun toString(): String {
         return "$color $stopIn01"
     }
+}
+
+/**
+ * 归一化线性渐变中的全透明十六进制色标（alpha == 0），使 iOS/鸿蒙等非预乘 Alpha 插值端
+ * 与 Android/Web 的预乘 Alpha 插值效果对齐：
+ * - 首/尾全透明色标：RGB 替换为相邻可见色标的 RGB；
+ * - 夹在两个不同 RGB 可见色标之间的全透明色标：在同一 stop 拆分为两个透明色标，
+ *   分别继承左右两侧可见色标的 RGB，避免任意一侧混入黑色或其他色标的 RGB；
+ * - 宿主扩展颜色字符串（colorString 非空，如 token）及全透明相邻色标保持不变。
+ */
+internal fun normalizeTransparentColorStops(colorStops: List<ColorStop>): List<ColorStop> {
+    if (colorStops.size < 2) {
+        return colorStops
+    }
+    var result: MutableList<ColorStop>? = null
+    for (i in colorStops.indices) {
+        val current = colorStops[i]
+        if (!current.color.isFullyTransparentHex) {
+            result?.add(current)
+            continue
+        }
+        val prevVisible = colorStops.getOrNull(i - 1)?.color?.takeIf { it.isVisibleHexColor }
+        val nextVisible = colorStops.getOrNull(i + 1)?.color?.takeIf { it.isVisibleHexColor }
+        val needSplit = prevVisible != null && nextVisible != null && !prevVisible.hasSameRgb(nextVisible)
+        val singleTarget = when {
+            needSplit -> null
+            prevVisible != null -> prevVisible
+            nextVisible != null -> nextVisible
+            else -> null
+        }
+        val changed = needSplit || (singleTarget != null && !current.color.hasSameRgb(singleTarget))
+        if (!changed) {
+            result?.add(current)
+            continue
+        }
+        if (result == null) {
+            val list = fastArrayListOf<ColorStop>()
+            for (j in 0 until i) {
+                list.add(colorStops[j])
+            }
+            result = list
+        }
+        if (needSplit) {
+            result.add(ColorStop(prevVisible!!.withZeroAlpha(), current.stopIn01))
+            result.add(ColorStop(nextVisible!!.withZeroAlpha(), current.stopIn01))
+        } else {
+            result.add(ColorStop(singleTarget!!.withZeroAlpha(), current.stopIn01))
+        }
+    }
+    return result ?: colorStops
 }
 
 class BorderRectRadius(

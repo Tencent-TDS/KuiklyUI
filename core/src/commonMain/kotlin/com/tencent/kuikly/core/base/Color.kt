@@ -89,6 +89,22 @@ class Color {
         }
     }
 
+    internal val isFullyTransparentHex: Boolean
+        get() = colorString.isEmpty() && ((_hexColor ushr 24) and 0xFF) == 0
+
+    internal val isVisibleHexColor: Boolean
+        get() = colorString.isEmpty() && ((_hexColor ushr 24) and 0xFF) > 0
+
+    internal fun withZeroAlpha(): Color {
+        return Color(_hexColor and 0x00FFFFFF)
+    }
+
+    internal fun hasSameRgb(other: Color): Boolean {
+        return colorString.isEmpty() &&
+            other.colorString.isEmpty() &&
+            (_hexColor and 0x00FFFFFF) == (other._hexColor and 0x00FFFFFF)
+    }
+
     /**
      * 与 SwiftUI 方法类似：https://developer.apple.com/documentation/swiftui/color/opacity(_:)
      * 通过 Color 对象生成指定 alpha 通道的颜

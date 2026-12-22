@@ -6,7 +6,7 @@
 
 maven("https://mirrors.tencent.com/nexus/repository/maven-tencent/")
 
-[iOS Render (GitHub)](https://github.com/Tencent-TDS/KuiklyUI)（`2.33.0` 起通过 GitHub git/tag 或 SPM 拉取；[CocoaPods 官方源](https://cocoapods.org/pods/OpenKuiklyIOSRender)最高可支持 `2.32.0` 之前的SDK拉取）
+[iOS Render (GitHub)](https://github.com/Tencent-TDS/KuiklyUI)（CocoaPods Trunk 自 2026 年 12 月起不再支持 SDK 上传，[官方源](https://cocoapods.org/pods/OpenKuiklyIOSRender)仅支持 `2.32.0` 及之前版本拉取；`2.33.0` 及之后版本必须从 GitHub git/tag 或 SPM 拉取，此前版本也建议统一改为从 GitHub 拉取）
 
 [ohpm](https://ohpm.openharmony.cn/#/cn/detail/@kuikly-open%2Frender)
 

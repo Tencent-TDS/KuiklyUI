@@ -18,7 +18,7 @@
 
 1. 添加``kuikly ios render``, 在你的工程的podfile添加以下代码
 
-```ruby{1,9}
+```ruby{1,11}
 source 'https://cdn.cocoapods.org/'
 
 platform :ios, '14.1'
@@ -27,13 +27,15 @@ target 'KuiklyTest' do
 
 inhibit_all_warnings!
 
+# 2.32.0 及之前版本仍可从官方源拉取，但建议统一改为下方 GitHub 仓库方式拉取
 # pod 'OpenKuiklyIOSRender', 'KUIKLY_RENDER_VERSION'
 pod 'OpenKuiklyIOSRender', :git => 'https://github.com/Tencent-TDS/KuiklyUI.git', :tag => 'KUIKLY_RENDER_VERSION'
 end
 ```
 
 :::tip 提示
-* **从 `2.33.0` 起**请通过上述 GitHub `:git` + `:tag` 方式拉取 `OpenKuiklyIOSRender`（CocoaPods 官方源在 `2.32.0` 之后不再支持更新）
+* CocoaPods Trunk 自 2026 年 12 月起不再支持 SDK 上传，因此官方源**仅支持 `2.32.0` 及之前版本**的拉取
+* **`2.33.0` 及之后版本**请通过上述 GitHub `:git` + `:tag` 方式拉取 `OpenKuiklyIOSRender`；`2.32.0` 及之前版本也**建议**统一改为从 GitHub 仓库拉取
 * `KUIKLY_RENDER_VERSION` 需要替换为实际的 Kuikly 版本号，在这里[查看最新版本](../ChangeLog/changelog.md)
 * 版本号需要和[KMP跨端工程](common.md)保持一致
 :::

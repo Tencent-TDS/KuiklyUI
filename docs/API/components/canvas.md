@@ -191,6 +191,10 @@
 
 `CanvasLinearGradient`对象添加完颜色停点之后即可作为`fillStyle`和`strokeStyle`的参数应用于填充渐变和描边渐变。
 
+:::tip 注意
+- `CanvasLinearGradient` 同样会在 Core 层对全透明（`alpha == 0`）的 hex 色标执行归一化（继承紧邻可见色标的 RGB；两侧为不同 RGB 的可见色标时在同一 `stopIn01` 拆分），使 Android、iOS、鸿蒙、Web 四端表现对齐。**边界**：区间两端为可见色标（`alpha > 0`）、RGB 不同且 `alpha` 不相同（例如一端半透明、另一端不透明）的组合仍受平台插值策略影响，宿主扩展颜色字符串（如 token）不做改写。
+:::
+
 ### createRadialGradient<Badge text="实验性API，仅iOS支持" type="warn"/>
 
 创建径向渐变

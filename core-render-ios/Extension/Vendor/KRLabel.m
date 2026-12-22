@@ -71,6 +71,10 @@ NSString *const KRBGAttributeKey = @"KRBGAttributeKey";
     if (attributedText.hr_measureMeta && !self.attributedText.hr_measureMeta) {
         self.attributedText.hr_measureMeta = attributedText.hr_measureMeta;
     }
+    KRTextVerticalAlign verticalAlign = attributedText.hr_verticalAlign;
+    if (verticalAlign != KRTextVerticalAlignNone && self.attributedText.hr_verticalAlign == KRTextVerticalAlignNone) {
+        self.attributedText.hr_verticalAlign = verticalAlign;
+    }
     [self setNeedsDisplay];
 }
 
@@ -170,6 +174,7 @@ NSString *const KRBGAttributeKey = @"KRBGAttributeKey";
         KRMasureMetaMargin: @(marin),
         KRMasureMetaIsBreakLine: @(isBreakLine),
         KRMasureMetaWidth: @(size.width),
+        KRMasureMetaVerticalAlign: @(attString.hr_verticalAlign),
     };
     attString.hr_size = fitSize;
 
@@ -184,6 +189,7 @@ static NSString *const KRMasureMetaMode = @"mode";
 static NSString *const KRMasureMetaMargin = @"margin";
 static NSString *const KRMasureMetaIsBreakLine = @"isBreakLine";
 static NSString *const KRMasureMetaWidth = @"width";
+static NSString *const KRMasureMetaVerticalAlign = @"verticalAlign";
 
 /// 是否含 NSTextAttachment（富文本图片混排）。含 attachment 时走 TextKit fallback 保真。
 + (BOOL)kr_containsAttachment:(NSAttributedString *)attString {
@@ -387,6 +393,7 @@ static CGFloat kr_lineWidthForTextKit(CTLineRef line, CGFloat lineWidth, NSAttri
     NSTextStorage *textStorage = [[NSTextStorage alloc] initWithAttributedString:[attString copy]];
     textStorage.hr_hasAttachmentViews = attString.hr_hasAttachmentViews;
     KRTextRender *textRender = [[KRTextRender alloc] initWithTextStorage:textStorage lineHeight:lineHeight];
+    textRender.verticalAlign = attString.hr_verticalAlign;
     textRender.lineBreakMargin = marin;
     textRender.maximumNumberOfLines = lines;
     textRender.lineBreakMode = mode;
@@ -578,6 +585,16 @@ static CGFloat kr_lineWidthForTextKit(CTLineRef line, CGFloat lineWidth, NSAttri
     }
 }
 
+- (void)setVerticalAlign:(KRTextVerticalAlign)verticalAlign {
+    if (_verticalAlign != verticalAlign) {
+        _verticalAlign = verticalAlign;
+        if (_lineHeight > 0 && _textStorageOnRender.length > 0) {
+            [_layoutManager invalidateLayoutForCharacterRange:NSMakeRange(0, _textStorageOnRender.length)
+                                         actualCharacterRange:NULL];
+        }
+    }
+}
+
 #pragma mark - Public
 
 - (NSRange)visibleGlyphRange {
@@ -622,13 +639,206 @@ static CGFloat kr_lineWidthForTextKit(CTLineRef line, CGFloat lineWidth, NSAttri
 #pragma mark -  draw text
 
 
+KRTextVerticalAlign KRTextVerticalAlignFromString(NSString * _Nullable value) {
+    if (![value isKindOfClass:[NSString class]]) {
+        return KRTextVerticalAlignNone;
+    }
+    if ([value isEqualToString:@"baseline"]) {
+        return KRTextVerticalAlignBaseline;
+    }
+    if ([value isEqualToString:@"top"]) {
+        return KRTextVerticalAlignTop;
+    }
+    if ([value isEqualToString:@"center"]) {
+        return KRTextVerticalAlignCenter;
+    }
+    if ([value isEqualToString:@"bottom"]) {
+        return KRTextVerticalAlignBottom;
+    }
+    return KRTextVerticalAlignNone;
+}
+
+static UIFont * _Nullable kr_maxFontInAttributesList(NSArray<NSDictionary *> *attributesList) {
+    UIFont *refFont = nil;
+    for (NSDictionary *attrs in attributesList) {
+        if (attrs[NSAttachmentAttributeName]) {
+            continue;
+        }
+        UIFont *font = attrs[NSFontAttributeName];
+        if ([font isKindOfClass:[UIFont class]] && (!refFont || font.lineHeight > refFont.lineHeight)) {
+            refFont = font;
+        }
+    }
+    return refFont;
+}
+
+/// 仅处理 span 级 lineHeight（root _lineHeight == 0 时不走 shouldSetLineFragmentRect，TextKit 默认贴底排版）。
+static CGFloat kr_calcSpanLineHeightBaseOffset(KRTextVerticalAlign align,
+                                               CGFloat maxParaLineHeight,
+                                               UIFont *refFont) {
+    if (maxParaLineHeight <= 0) {
+        return 0.0;
+    }
+    switch (align) {
+        case KRTextVerticalAlignTop:
+            return MAX(0.0, maxParaLineHeight - refFont.lineHeight);
+        case KRTextVerticalAlignBottom:
+        case KRTextVerticalAlignNone:
+            return 0.0;
+        case KRTextVerticalAlignCenter:
+        case KRTextVerticalAlignBaseline:
+            return MAX(0.0, maxParaLineHeight - refFont.lineHeight) / 2.0;
+    }
+}
+
+static CGFloat kr_calcRunAlignDelta(KRTextVerticalAlign align, UIFont *refFont, UIFont *font) {
+    if (font == refFont) {
+        return 0.0;
+    }
+    switch (align) {
+        case KRTextVerticalAlignTop:
+            return refFont.ascender - font.ascender;
+        case KRTextVerticalAlignCenter:
+            return ((refFont.ascender + refFont.descender) - (font.ascender + font.descender)) / 2.0;
+        case KRTextVerticalAlignBottom:
+            return refFont.descender - font.descender;
+        case KRTextVerticalAlignBaseline:
+        case KRTextVerticalAlignNone:
+            return 0.0;
+    }
+}
+
+/// 仅在绘制阶段处理同行混排字号偏移（root lineHeight 的行级基线已收口到 shouldSetLineFragmentRect:）。
+- (void)p_drawLineGlyphs:(NSRange)lineGlyphRange atPoint:(CGPoint)point isCanceled:(BOOL (^)(void))isCanceled {
+    KRTextVerticalAlign align = _verticalAlign;
+    // root lineHeight > 0 的 BASELINE 已在 shouldSetLineFragmentRect: 完成整行对齐，且同行 run 间无相对偏移
+    if (!_textStorageOnRender || lineGlyphRange.length == 0 || align == KRTextVerticalAlignNone ||
+        (align == KRTextVerticalAlignBaseline && _lineHeight > 0)) {
+        [_layoutManager drawGlyphsForGlyphRange:lineGlyphRange atPoint:point];
+        return;
+    }
+
+    NSRange effectiveGlyphRange = lineGlyphRange;
+    if (effectiveGlyphRange.length > 1 &&
+        ([_layoutManager propertyForGlyphAtIndex:NSMaxRange(effectiveGlyphRange) - 1] & NSGlyphPropertyControlCharacter)) {
+        effectiveGlyphRange.length -= 1;
+    }
+    NSRange lineCharRange = [_layoutManager characterRangeForGlyphRange:effectiveGlyphRange actualGlyphRange:nil];
+    NSString *storageString = _textStorageOnRender.string;
+    while (lineCharRange.length > 0) {
+        unichar lastChar = [storageString characterAtIndex:NSMaxRange(lineCharRange) - 1];
+        if (lastChar == '\n' || lastChar == '\r') {
+            lineCharRange.length -= 1;
+        } else {
+            break;
+        }
+    }
+    if (lineCharRange.length == 0) {
+        [_layoutManager drawGlyphsForGlyphRange:lineGlyphRange atPoint:point];
+        return;
+    }
+
+    // 第一遍：扫描参考字体、span 级最大行高及是否存在异字号，无需任何临时容器分配
+    UIFont *refFont = nil;
+    CGFloat maxParaLineHeight = 0.0;
+    BOOL hasDifferentFont = NO;
+    NSUInteger lineCharEnd = NSMaxRange(lineCharRange);
+    for (NSUInteger pos = lineCharRange.location; pos < lineCharEnd; ) {
+        NSRange subRange;
+        NSDictionary *attrs = [_textStorageOnRender attributesAtIndex:pos longestEffectiveRange:&subRange inRange:lineCharRange];
+        pos = MAX(NSMaxRange(subRange), pos + 1);
+        UIFont *font = attrs[NSFontAttributeName];
+        if (attrs[NSAttachmentAttributeName] || ![font isKindOfClass:[UIFont class]]) {
+            continue;
+        }
+        NSParagraphStyle *style = attrs[NSParagraphStyleAttributeName];
+        if ([style isKindOfClass:[NSParagraphStyle class]] && style.minimumLineHeight > maxParaLineHeight) {
+            maxParaLineHeight = style.minimumLineHeight;
+        }
+        if (!refFont) {
+            refFont = font;
+        } else if (font != refFont) {
+            hasDifferentFont = YES;
+            if (font.lineHeight > refFont.lineHeight) {
+                refFont = font;
+            }
+        }
+    }
+
+    CGFloat baseOffset = (!refFont || _lineHeight > 0) ? 0.0 : kr_calcSpanLineHeightBaseOffset(align, maxParaLineHeight, refFont);
+    if (!refFont || (fabs(baseOffset) <= 0.001 && (!hasDifferentFont || align == KRTextVerticalAlignBaseline))) {
+        [_layoutManager drawGlyphsForGlyphRange:lineGlyphRange atPoint:point];
+        return;
+    }
+
+    // 第二遍：流式合并偏移相同的连续分段并绘制，零分配且保持同字号跨色 span 连续性
+    NSUInteger nextGlyphStart = lineGlyphRange.location;
+    NSUInteger lineGlyphEnd = NSMaxRange(lineGlyphRange);
+    CGFloat lastTextOffset = baseOffset;
+    NSRange pendingRange = NSMakeRange(0, 0);
+    CGFloat pendingOffset = 0.0;
+    for (NSUInteger pos = lineCharRange.location; pos < lineCharEnd; ) {
+        NSRange subRange;
+        NSDictionary *attrs = [_textStorageOnRender attributesAtIndex:pos longestEffectiveRange:&subRange inRange:lineCharRange];
+        pos = MAX(NSMaxRange(subRange), pos + 1);
+
+        UIFont *font = attrs[NSFontAttributeName];
+        CGFloat totalOffset = 0.0;
+        if (!attrs[NSAttachmentAttributeName] && [font isKindOfClass:[UIFont class]]) {
+            totalOffset = baseOffset + kr_calcRunAlignDelta(align, refFont, font);
+            lastTextOffset = totalOffset;
+        }
+        NSRange subGlyphRange = NSIntersectionRange([_layoutManager glyphRangeForCharacterRange:subRange actualCharacterRange:nil], lineGlyphRange);
+        NSUInteger subEnd = NSMaxRange(subGlyphRange);
+        if (subGlyphRange.length == 0 || subEnd <= nextGlyphStart) {
+            continue;
+        }
+        NSUInteger clampedStart = MAX(subGlyphRange.location, nextGlyphStart);
+        nextGlyphStart = subEnd;
+        NSUInteger clampedLen = subEnd - clampedStart;
+
+        if (pendingRange.length > 0 && NSMaxRange(pendingRange) == clampedStart && fabs(pendingOffset - totalOffset) <= 0.001) {
+            pendingRange.length += clampedLen;
+        } else {
+            if (pendingRange.length > 0) {
+                if (isCanceled && isCanceled()) { return; }
+                [_layoutManager drawGlyphsForGlyphRange:pendingRange atPoint:CGPointMake(point.x, point.y - pendingOffset)];
+            }
+            pendingRange = NSMakeRange(clampedStart, clampedLen);
+            pendingOffset = totalOffset;
+        }
+    }
+
+    // 尾部未被 lineCharRange 覆盖的 glyph（如截断省略号），同偏移并入末段、异偏移单独绘制
+    if (nextGlyphStart < lineGlyphEnd) {
+        NSUInteger tailLen = lineGlyphEnd - nextGlyphStart;
+        if (pendingRange.length > 0 && NSMaxRange(pendingRange) == nextGlyphStart && fabs(pendingOffset - lastTextOffset) <= 0.001) {
+            pendingRange.length += tailLen;
+        } else {
+            if (pendingRange.length > 0) {
+                if (isCanceled && isCanceled()) { return; }
+                [_layoutManager drawGlyphsForGlyphRange:pendingRange atPoint:CGPointMake(point.x, point.y - pendingOffset)];
+            }
+            pendingRange = NSMakeRange(nextGlyphStart, tailLen);
+            pendingOffset = lastTextOffset;
+        }
+    }
+    if (pendingRange.length > 0 && !(isCanceled && isCanceled())) {
+        [_layoutManager drawGlyphsForGlyphRange:pendingRange atPoint:CGPointMake(point.x, point.y - pendingOffset)];
+    }
+}
+
 - (void)drawTextAtPoint:(CGPoint)point isCanceled:(BOOL (^)(void))isCanceled{
     NSRange glyphRange = [_layoutManager glyphRangeForTextContainer:_textContainer];
     // drawing text
     [_layoutManager enumerateLineFragmentsForGlyphRange:glyphRange usingBlock:^(CGRect rect, CGRect usedRect, NSTextContainer * _Nonnull textContainer, NSRange glyphRange, BOOL * _Nonnull stop) {
         [self->_layoutManager drawBackgroundForGlyphRange:glyphRange atPoint:point];
         if (isCanceled && isCanceled()) {*stop = YES; return ;};
-        [self->_layoutManager drawGlyphsForGlyphRange:glyphRange atPoint:point];
+        if (self->_verticalAlign == KRTextVerticalAlignNone) {
+            [self->_layoutManager drawGlyphsForGlyphRange:glyphRange atPoint:point];
+        } else {
+            [self p_drawLineGlyphs:glyphRange atPoint:point isCanceled:isCanceled];
+        }
         if (isCanceled && isCanceled()) {*stop = YES; return ;};
     }];
 }
@@ -656,13 +866,25 @@ static CGFloat kr_lineWidthForTextKit(CTLineRef line, CGFloat lineWidth, NSAttri
             return NO;
         }
 
-        UIFont *defaultFont = [self systemDefaultFontForFont:font];
-
         CGRect rect = *lineFragmentRect;
         CGRect usedRect = *lineFragmentUsedRect;
         
         CGFloat textLineHeight = _lineHeight;
-        CGFloat fixedBaseLineOffset = [self.class baseLineOffsetForLineHeight:textLineHeight font:defaultFont];
+        CGFloat fixedBaseLineOffset;
+        if (_verticalAlign != KRTextVerticalAlignNone) {
+            UIFont *refFont = kr_maxFontInAttributesList(attrsList) ?: font;
+            // lineHeight 不大于字体自然高度时保持居中，避免 TOP/BOTTOM 单侧对齐冲出容器被裁剪
+            if (textLineHeight > refFont.lineHeight && _verticalAlign == KRTextVerticalAlignTop) {
+                fixedBaseLineOffset = refFont.ascender;
+            } else if (textLineHeight > refFont.lineHeight && _verticalAlign == KRTextVerticalAlignBottom) {
+                fixedBaseLineOffset = textLineHeight + refFont.descender;
+            } else {
+                fixedBaseLineOffset = textLineHeight / 2.0 + (refFont.ascender + refFont.descender) / 2.0;
+            }
+        } else {
+            UIFont *defaultFont = [self systemDefaultFontForFont:font];
+            fixedBaseLineOffset = [self.class baseLineOffsetForLineHeight:textLineHeight font:defaultFont];
+        }
         
         rect.size.height = textLineHeight;
         usedRect.size.height = MAX(textLineHeight, usedRect.size.height);
@@ -943,6 +1165,13 @@ static CGFloat kr_lineWidthForTextKit(CTLineRef line, CGFloat lineWidth, NSAttri
     NSDictionary *meta = attString.hr_measureMeta;
     render = [[KRTextRender alloc] initWithTextStorage:[[NSTextStorage alloc] initWithAttributedString:attString]
                                               lineHeight:[meta[KRMasureMetaLineHeight] doubleValue]];
+    KRTextVerticalAlign verticalAlign = attString.hr_verticalAlign;
+    if (verticalAlign == KRTextVerticalAlignNone && meta) {
+        verticalAlign = (KRTextVerticalAlign)[meta[KRMasureMetaVerticalAlign] integerValue];
+    }
+    if (verticalAlign != KRTextVerticalAlignNone) {
+        render.verticalAlign = verticalAlign;
+    }
     render.maximumNumberOfLines = [meta[KRMasureMetaLines] unsignedIntegerValue];
     render.lineBreakMode = [meta[KRMasureMetaMode] unsignedIntegerValue];
     render.lineBreakMargin = [meta[KRMasureMetaMargin] doubleValue];
@@ -963,6 +1192,15 @@ static CGFloat kr_lineWidthForTextKit(CTLineRef line, CGFloat lineWidth, NSAttri
 
 - (void)setHr_size:(CGSize)hr_size{
     objc_setAssociatedObject(self, @selector(hr_size), [NSValue valueWithCGSize:hr_size], OBJC_ASSOCIATION_RETAIN);
+}
+
+- (KRTextVerticalAlign)hr_verticalAlign{
+    return (KRTextVerticalAlign)[objc_getAssociatedObject(self, @selector(hr_verticalAlign)) integerValue];
+}
+
+- (void)setHr_verticalAlign:(KRTextVerticalAlign)hr_verticalAlign{
+    id value = (hr_verticalAlign != KRTextVerticalAlignNone) ? @(hr_verticalAlign) : nil;
+    objc_setAssociatedObject(self, @selector(hr_verticalAlign), value, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 /// 测量元数据（CoreText 测量后存储，渲染树惰性构建时还原 lineHeight/lines/mode/margin/isBreakLine）

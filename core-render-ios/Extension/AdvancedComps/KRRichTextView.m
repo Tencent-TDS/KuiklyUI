@@ -260,6 +260,7 @@ NSString *const kGradientInfoKeyGlobalRange = @"globalRange";
         NSTextStorage *textStorage = [[NSTextStorage alloc] initWithAttributedString:_mAttributedString];
         textStorage.hr_hasAttachmentViews = _mAttributedString.hr_hasAttachmentViews;
         KRTextRender *textRender = [[KRTextRender alloc] initWithTextStorage:textStorage lineHeight:lineHeight];
+        textRender.verticalAlign = _mAttributedString.hr_verticalAlign;
         textRender.lineBreakMargin = lineBreakMargin;
         textRender.maximumNumberOfLines = numberOfLines;
         textRender.lineBreakMode = lineBreakMode;
@@ -421,6 +422,10 @@ NSString *const kGradientInfoKeyGlobalRange = @"globalRange";
             resAttr = [[KuiklyRenderBridge componentExpandHandler] hr_customTextWithAttributedString:resAttr textPostProcessor:textPostProcessor];
         }
     }
+    KRTextVerticalAlign verticalAlign = KRTextVerticalAlignFromString(_props[@"verticalAlign"]);
+    if (verticalAlign != KRTextVerticalAlignNone) {
+        resAttr.hr_verticalAlign = verticalAlign;
+    }
     return resAttr;
 }
 
@@ -480,7 +485,7 @@ NSString *const kGradientInfoKeyGlobalRange = @"globalRange";
                               fontSize:attrs.font.pointSize
                             headIndent:attrs.headIndent
                                   font:attrs.font
-                        adjustBaseline:YES];
+                        adjustBaseline:(KRTextVerticalAlignFromString(_props[@"verticalAlign"]) == KRTextVerticalAlignNone)];
 
     if (attrs.strokeColor) {
         [attributedString addAttribute:NSStrokeColorAttributeName value:attrs.strokeColor range:range];

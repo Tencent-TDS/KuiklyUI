@@ -224,12 +224,28 @@ ArkUI_StyledString *KRParagraph::GetStyledString() {
     return styled_string_;
 }
 
+OH_Drawing_TextVerticalAlignment KRParagraph::ConvertToTextVerticalAlignment(const std::string &vertical_align) {
+    if (vertical_align.empty()) {
+        return TEXT_VERTICAL_ALIGNMENT_CENTER;
+    }
+    static const std::unordered_map<std::string, OH_Drawing_TextVerticalAlignment> kAlignMap = {
+        {"baseline", TEXT_VERTICAL_ALIGNMENT_BASELINE},
+        {"top", TEXT_VERTICAL_ALIGNMENT_TOP},
+        {"center", TEXT_VERTICAL_ALIGNMENT_CENTER},
+        {"bottom", TEXT_VERTICAL_ALIGNMENT_BOTTOM},
+    };
+    auto it = kAlignMap.find(vertical_align);
+    return it != kAlignMap.end() ? it->second : TEXT_VERTICAL_ALIGNMENT_CENTER;
+}
+
 OH_Drawing_TypographyStyle *KRParagraph::CreateTypographyStyle() {
     OH_Drawing_TypographyStyle *typography_style = OH_Drawing_CreateTypographyStyle();
 
-    // 垂直居中：系统 API 20+ 支持时使用新接口，后续基线策略会相应调整
+    // 仅 Text / RichText 根属性生效。未设置时 API 20+ 保持 CENTER 默认。
     if (&OH_Drawing_SetTypographyVerticalAlignment != nullptr) {
-        OH_Drawing_SetTypographyVerticalAlignment(typography_style, TEXT_VERTICAL_ALIGNMENT_CENTER);
+        OH_Drawing_SetTypographyVerticalAlignment(
+            typography_style,
+            ConvertToTextVerticalAlignment(GetKTValue(u"verticalAlign", props_, props_)->toString()));
     }
 
     auto numberOfLines = GetKTValue(u"numberOfLines", props_, props_)->toInt();

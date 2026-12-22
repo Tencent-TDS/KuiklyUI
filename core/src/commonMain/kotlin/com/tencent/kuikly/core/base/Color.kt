@@ -95,6 +95,11 @@ class Color {
     internal val isVisibleHexColor: Boolean
         get() = colorString.isEmpty() && ((_hexColor ushr 24) and 0xFF) > 0
 
+    /**
+     * 仅适用于 hex 颜色（前置条件：colorString.isEmpty()，当前由 isVisibleHexColor 守卫后调用）。
+     * 宿主扩展颜色（如 token）的 _hexColor 为 0，直接构造会丢失 colorString；
+     * 这里不加运行时抛错以避免极端误用引发崩溃，也不静默返回 this 以免混淆语义。
+     */
     internal fun withZeroAlpha(): Color {
         return Color(_hexColor and 0x00FFFFFF)
     }

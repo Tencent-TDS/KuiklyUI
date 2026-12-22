@@ -749,15 +749,22 @@ class ColorStop(val color: Color, val stopIn01: Float) {
 /**
  * 归一化线性渐变中的全透明十六进制色标（alpha == 0），使 iOS/鸿蒙等非预乘 Alpha 插值端
  * 与 Android/Web 的预乘 Alpha 插值效果对齐：
- * - 首/尾全透明色标：RGB 替换为相邻可见色标的 RGB；
- * - 夹在两个不同 RGB 可见色标之间的全透明色标：在同一 stop 拆分为两个透明色标，
+ * - 首/尾全透明色标：仅检查紧邻色标（i - 1 / i + 1），存在紧邻可见色标时替换其 RGB；
+ *   不向两侧继续查找最近可见色标——连续全透明段两端 alpha 均为 0，插值结果恒为完全透明（RGB 不可见），
+ *   向两侧扫描无视觉收益且增加开销（例如 T(0) -> T(0.3) -> White(1) 中首色标保持原样即可）；
+ * - 夹在两个不同 RGB 紧邻可见色标之间的全透明色标：在同一 stop 拆分为两个透明色标，
  *   分别继承左右两侧可见色标的 RGB，避免任意一侧混入黑色或其他色标的 RGB；
- * - 宿主扩展颜色字符串（colorString 非空，如 token）及全透明相邻色标保持不变。
+ * - 宿主扩展颜色字符串（colorString 非空，如 token）及无紧邻可见色标的全透明色标保持不变；
+ * - 已知边界：两端均为非零半透明（0 < alpha < 1）且 RGB 不同的组合不在此归一化范围内。
+ *
+ * 注：core/ 当前尚无 commonTest 测试目录，纯函数单测建议后续在独立的测试基建 PR 中统一引入，
+ * 本次修复先由双 DSL 回归页在 Android/iOS/鸿蒙三端完成验证。
  */
 internal fun normalizeTransparentColorStops(colorStops: List<ColorStop>): List<ColorStop> {
     if (colorStops.size < 2) {
         return colorStops
     }
+    // 零分配快路径：保持 result == null 表示尚未发生改写，避免无透明色标或 RGB 已对齐的常见场景分配新列表
     var result: MutableList<ColorStop>? = null
     for (i in colorStops.indices) {
         val current = colorStops[i]

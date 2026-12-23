@@ -181,6 +181,77 @@ uint32_t ConvertToHexColor(const std::string &colorStr) {
     return 0;
 }
 
+void NormalizeTransparentColorStops(std::vector<uint32_t> &colors, std::vector<float> &locations) {
+    constexpr uint32_t kRgbMask = 0x00FFFFFFu;
+    const size_t count = colors.size();
+    if (count < 2 || count != locations.size()) {
+        return;
+    }
+    auto isFullyTransparent = [](uint32_t c) { return ((c >> 24) & 0xFFu) == 0u; };
+    auto isVisible = [](uint32_t c) { return ((c >> 24) & 0xFFu) > 0u; };
+
+    bool hasResult = false;
+    std::vector<uint32_t> resultColors;
+    std::vector<float> resultLocations;
+
+    for (size_t i = 0; i < count; ++i) {
+        const uint32_t current = colors[i];
+        const float stop = locations[i];
+        if (!isFullyTransparent(current)) {
+            if (hasResult) {
+                resultColors.push_back(current);
+                resultLocations.push_back(stop);
+            }
+            continue;
+        }
+
+        const bool hasPrevVisible = (i > 0) && isVisible(colors[i - 1]);
+        const bool hasNextVisible = (i + 1 < count) && isVisible(colors[i + 1]);
+        const uint32_t prevColor = hasPrevVisible ? colors[i - 1] : 0u;
+        const uint32_t nextColor = hasNextVisible ? colors[i + 1] : 0u;
+
+        const bool needSplit =
+            hasPrevVisible && hasNextVisible && ((prevColor & kRgbMask) != (nextColor & kRgbMask));
+        const bool hasSingleTarget = !needSplit && (hasPrevVisible || hasNextVisible);
+        const uint32_t singleTarget = hasPrevVisible ? prevColor : nextColor;
+
+        const bool changed =
+            needSplit || (hasSingleTarget && ((current & kRgbMask) != (singleTarget & kRgbMask)));
+        if (!changed) {
+            if (hasResult) {
+                resultColors.push_back(current);
+                resultLocations.push_back(stop);
+            }
+            continue;
+        }
+
+        if (!hasResult) {
+            hasResult = true;
+            resultColors.reserve(count + 1);
+            resultLocations.reserve(count + 1);
+            for (size_t j = 0; j < i; ++j) {
+                resultColors.push_back(colors[j]);
+                resultLocations.push_back(locations[j]);
+            }
+        }
+
+        if (needSplit) {
+            resultColors.push_back(prevColor & kRgbMask);
+            resultLocations.push_back(stop);
+            resultColors.push_back(nextColor & kRgbMask);
+            resultLocations.push_back(stop);
+        } else {
+            resultColors.push_back(singleTarget & kRgbMask);
+            resultLocations.push_back(stop);
+        }
+    }
+
+    if (hasResult) {
+        colors.swap(resultColors);
+        locations.swap(resultLocations);
+    }
+}
+
 ArkUI_BorderStyle ConverToBorderStyle(const std::string &string) {
     if (string == "dotted") {
         return ARKUI_BORDER_STYLE_DOTTED;

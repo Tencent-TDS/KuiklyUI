@@ -19,7 +19,9 @@
 #include <arkui/native_type.h>
 #include <native_drawing/drawing_text_typography.h>
 #include <cstddef>
+#include <cstdint>
 #include <string>
+#include <vector>
 #include "libohos_render/foundation/KRBorderRadiuses.h"
 #include "libohos_render/foundation/KRSize.h"
 #include "libohos_render/foundation/type/KRRenderValue.h"
@@ -48,6 +50,11 @@ OH_Drawing_EllipsisModal ConvertToTextBreakMode(const std::string &breakeMode);
 OH_Drawing_FontStyle ConvertToFontStyle(const std::string &fontStyle);
 
 uint32_t ConvertToHexColor(const std::string &colorStr);
+
+// 归一化线性渐变中的全透明色标（alpha == 0），使鸿蒙非预乘 Alpha 插值效果与 Android/Web 对齐：
+// - 仅检查紧邻色标（i - 1 / i + 1），单侧可见时继承该侧 RGB；
+// - 两侧均为不同 RGB 的紧邻可见色标时，在同一 location 拆分为两个透明色标分别继承左右 RGB。
+void NormalizeTransparentColorStops(std::vector<uint32_t> &colors, std::vector<float> &locations);
 
 ArkUI_BorderStyle ConverToBorderStyle(const std::string &string);
 

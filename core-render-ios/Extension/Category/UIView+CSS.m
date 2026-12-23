@@ -1460,6 +1460,8 @@ static const NSInteger KRDefaultKeyboardAnimationCurve = 7;
         [_colors addObject:(__bridge id)color.CGColor];
         [_locations addObject:@([colorAndStop.lastObject floatValue])];
     }
+    // 目的：对齐 View 背景线性渐变（backgroundLinearGradient）与 KRGradientRichTextView 在多端的过渡效果
+    // 思路：在 css_color 解析完成后（含 token 颜色）统一归一化全透明色标 RGB，规避 CAGradientLayer 非预乘插值发暗
     [KRConvertUtil hr_normalizeTransparentGradientCGColors:_colors locations:_locations];
     return YES;
 }

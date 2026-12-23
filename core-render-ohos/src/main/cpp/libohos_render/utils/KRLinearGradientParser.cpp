@@ -42,6 +42,7 @@ bool KRLinearGradientParser::ParseFromCssLinearGradient(const std::string &cssGr
         }
     }
 
+    // 对齐 View 背景与文本线性渐变在多端的过渡效果，规避 ArkUI 非预乘插值导致透明黑发暗
     NormalizeTransparentColorStops(colors, locations);
     return true;
 }

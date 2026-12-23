@@ -194,6 +194,8 @@ void processColorStops(const std::string &colorStopsStr, std::vector<uint32_t> &
         colors.push_back(kuikly::util::ConvertToHexColor(colorAndStop[0]));
         locations.push_back(std::stof(colorAndStop[1]));
     }
+    // 目的：对齐 Canvas 线性渐变在多端的过渡效果
+    // 思路：Canvas 走独立 colorStops 解析链路，需在解析完所有颜色（含宿主 token）后复用 KRConvertUtil 的同一归一化工具
     kuikly::util::NormalizeTransparentColorStops(colors, locations);
 }
 

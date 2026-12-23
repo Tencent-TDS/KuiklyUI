@@ -761,6 +761,8 @@ NSString *const kGradientInfoKeyGlobalRange = @"globalRange";
     for (UIColor *color in info.colors) {
         [cgColors addObject:(__bridge id)(color.CGColor)];
     }
+    // 目的：对齐富文本渐变（TextAttr / SpanStyle）在多端的过渡效果，同时避免原地修改 info.locations 影响调用方
+    // 思路：拷贝 locations 为可变数组后复用公共归一化工具，再传给 CGGradientCreateWithColors
     NSMutableArray<NSNumber *> *normalizedLocations = [info.locations mutableCopy];
     [KRConvertUtil hr_normalizeTransparentGradientCGColors:cgColors locations:normalizedLocations];
     

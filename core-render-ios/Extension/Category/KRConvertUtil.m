@@ -1209,6 +1209,7 @@ const NSString *lineargradientPrefix = @"linear-gradient(";
         return;
     }
 
+    // 对齐 Android/Web 预乘插值效果，消除透明黑等全透明色标在过渡区发暗的问题
     [self hr_normalizeTransparentGradientCGColors:colors locations:locations];
 
     // 3. 计算渐变起点和终点
@@ -1248,6 +1249,8 @@ const NSString *lineargradientPrefix = @"linear-gradient(";
 
 #endif
 
+// 目的：安全提取任意色彩空间 CGColor 的 RGBA 分量，供全透明判定与 RGB 对比使用
+// 思路：RGB（>=4分量）与 Monochrome（如 clearColor 仅 2 分量）直接读取避免色彩空间偏移和额外分配，其余回退转到 DeviceRGB
 static BOOL KRConvertCGColorToRGBA(CGColorRef cgColor, CGFloat *r, CGFloat *g, CGFloat *b, CGFloat *a) {
     if (!cgColor) {
         return NO;
@@ -1290,6 +1293,8 @@ static BOOL KRConvertCGColorToRGBA(CGColorRef cgColor, CGFloat *r, CGFloat *g, C
     return NO;
 }
 
+// 目的：判断两个色标的 RGB 是否可视为相同，用于决定是否需要同 location 拆分或跳过无意义改写
+// 思路：统一转为 RGBA 后按容差（1e-4，远小于 1/255）比较，避免浮点误差导致误判
 static BOOL KRConvertCGColorHasSameRGB(CGColorRef lhs, CGColorRef rhs) {
     CGFloat lr = 0, lg = 0, lb = 0, la = 0;
     CGFloat rr = 0, rg = 0, rb = 0, ra = 0;
@@ -1301,19 +1306,23 @@ static BOOL KRConvertCGColorHasSameRGB(CGColorRef lhs, CGColorRef rhs) {
     return fabs(lr - rr) <= kEpsilon && fabs(lg - rg) <= kEpsilon && fabs(lb - rb) <= kEpsilon;
 }
 
+// 目的：使 iOS/macOS 非预乘 Alpha 插值在存在全透明端点时与 Android/Web 预乘插值保持一致
+// 思路：不改动系统原生渐变 API，仅利用 alpha == 0 时改写 RGB 对端点本身无副作用的特性，
+//       在紧邻区间 [i-1, i] / [i, i+1] 内令透明端点 RGB 与相邻可见端点一致，使两套公式退化为恒等
 + (void)hr_normalizeTransparentGradientCGColors:(NSMutableArray *)cgColors
                                       locations:(NSMutableArray<NSNumber *> *)locations {
     if (!cgColors || !locations || cgColors.count < 2 || cgColors.count != locations.count) {
         return;
     }
     NSUInteger count = cgColors.count;
-    // 零分配快路径：仅在首次需要改写时分配结果数组
+    // 零分配快路径：仅在首次需要改写时分配结果数组，避免无透明色标或已对齐场景产生额外内存开销
     NSMutableArray *resultColors = nil;
     NSMutableArray<NSNumber *> *resultLocations = nil;
 
     for (NSUInteger i = 0; i < count; i++) {
         CGColorRef current = (__bridge CGColorRef)cgColors[i];
         CGFloat cr = 0, cg = 0, cb = 0, ca = 0;
+        // 非全透明色标本身携带真实颜色，改写 RGB 会破坏业务意图，直接保留
         if (!KRConvertCGColorToRGBA(current, &cr, &cg, &cb, &ca) || ca > 0.0) {
             if (resultColors) {
                 [resultColors addObject:cgColors[i]];
@@ -1322,6 +1331,7 @@ static BOOL KRConvertCGColorHasSameRGB(CGColorRef lhs, CGColorRef rhs) {
             continue;
         }
 
+        // 仅检查紧邻色标（i - 1 / i + 1）：若紧邻也是全透明，对应区间恒透明不可见，无需向外扫描
         CGColorRef prevVisible = NULL;
         if (i > 0) {
             CGColorRef prev = (__bridge CGColorRef)cgColors[i - 1];
@@ -1339,9 +1349,11 @@ static BOOL KRConvertCGColorHasSameRGB(CGColorRef lhs, CGColorRef rhs) {
             }
         }
 
+        // 两侧均为可见色且 RGB 不同时，单个透明节点无法同时满足左右两个区间，需在同 location 拆分
         BOOL needSplit = (prevVisible != NULL && nextVisible != NULL && !KRConvertCGColorHasSameRGB(prevVisible, nextVisible));
         CGColorRef singleTarget = NULL;
         if (!needSplit) {
+            // 仅单侧可见，或两侧可见且 RGB 相同，原地替换为单一目标 RGB 即可
             if (prevVisible != NULL) {
                 singleTarget = prevVisible;
             } else if (nextVisible != NULL) {
@@ -1368,6 +1380,7 @@ static BOOL KRConvertCGColorHasSameRGB(CGColorRef lhs, CGColorRef rhs) {
         }
 
         NSNumber *stop = locations[i];
+        // 使用 CGColorCreateCopyWithAlpha 保留邻居原有色彩空间（如 sRGB / Display P3），避免跨空间偏色
         if (needSplit) {
             CGColorRef leftCopy = CGColorCreateCopyWithAlpha(prevVisible, 0.0);
             CGColorRef rightCopy = CGColorCreateCopyWithAlpha(nextVisible, 0.0);

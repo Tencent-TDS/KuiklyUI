@@ -321,6 +321,95 @@ private fun GradientTransparentReproContent() {
         }
 
         item {
+            SectionCard(
+                title = "H. 多过渡区间（含全透明）",
+                subtitle = "覆盖同RGB不拆分 + 异RGB拆分 + 连续透明 + 多段交替，用于核对三端过渡一致。",
+            ) {
+                GradientSample("H1. 6色标混合: Red(0)→T(.2)→Red(.4)→T(.6)→Blue(.8)→T(1)", Color.White,
+                    Brush.horizontalGradient(
+                        0f to Color.Red,
+                        0.2f to TBlack,
+                        0.4f to Color.Red,
+                        0.6f to TBlack,
+                        0.8f to Color.Blue,
+                        1f to TBlack,
+                    ), 36.dp)
+                GradientSample("H2. 5色标可见+透明: Red(0)→Green(.25)→T(.5)→Blue(.75)→Yellow(1)", Color.White,
+                    Brush.horizontalGradient(
+                        0f to Color.Red,
+                        0.25f to Color.Green,
+                        0.5f to TBlack,
+                        0.75f to Color.Blue,
+                        1f to Color.Yellow,
+                    ), 36.dp)
+                GradientSample("H3. 脉冲波纹: T(0)→White(.25)→T(.5)→White(.75)→T(1)（红底）", BgRed,
+                    Brush.horizontalGradient(
+                        0f to TBlack,
+                        0.25f to Color.White,
+                        0.5f to TBlack,
+                        0.75f to Color.White,
+                        1f to TBlack,
+                    ), 36.dp)
+                GradientSample("H4. 连续+间隔混合: Red(0)→T(.2)→T(.4)→Green(.6)→T(.8)→Blue(1)", Color.White,
+                    Brush.horizontalGradient(
+                        0f to Color.Red,
+                        0.2f to TBlack,
+                        0.4f to TBlack,
+                        0.6f to Color.Green,
+                        0.8f to TBlack,
+                        1f to Color.Blue,
+                    ), 36.dp)
+                GradientSample("H5. 同RGB异Alpha夹透明: Red(0)→T(.3)→30%Red(.6)→White(1)", Color.White,
+                    Brush.horizontalGradient(
+                        0f to Color.Red,
+                        0.3f to TBlack,
+                        0.6f to Color(0x4DFF0000),
+                        1f to Color.White,
+                    ), 36.dp)
+            }
+        }
+
+        item {
+            SectionCard(
+                title = "I. 无全透明色标对照（全部 alpha > 0）",
+                subtitle = "均不触发 alpha==0 归一化：I1/I2 理论三端一致，I3~I5 用于观察非零异 α 固有差异。",
+            ) {
+                GradientSample("I1. 全不透明4段: Red(0)→Green(.33)→Blue(.66)→White(1)", Color.White,
+                    Brush.horizontalGradient(
+                        0f to Color.Red,
+                        0.33f to Color.Green,
+                        0.66f to Color.Blue,
+                        1f to Color.White,
+                    ), 34.dp)
+                GradientSample("I2. 等Alpha(50%)多段: 50%Red→50%Green→50%Blue（理论一致）", Color.White,
+                    Brush.horizontalGradient(
+                        0f to Color(0x80FF0000),
+                        0.5f to Color(0x8000FF00),
+                        1f to Color(0x800000FF),
+                    ), 34.dp)
+                GradientSample("I3. 异Alpha多段: 20%Red(0)→Green(.33)→20%Blue(.66)→White(1)", Color.White,
+                    Brush.horizontalGradient(
+                        0f to R20,
+                        0.33f to Color.Green,
+                        0.66f to Color(0x330000FF),
+                        1f to Color.White,
+                    ), 36.dp)
+                GradientSample("I4. 极低非零Alpha: 0x02000000(0)→White(.5)→0x02000000(1)（红底）", BgRed,
+                    Brush.horizontalGradient(
+                        0f to Color(0x02000000),
+                        0.5f to Color.White,
+                        1f to Color(0x02000000),
+                    ), 34.dp)
+                GradientSample("I5. 半透白↔黑: 40%White(0)→Black(.5)→40%White(1)（红底）", BgRed,
+                    Brush.horizontalGradient(
+                        0f to Color(0x66FFFFFF),
+                        0.5f to Color.Black,
+                        1f to Color(0x66FFFFFF),
+                    ), 34.dp)
+            }
+        }
+
+        item {
             Spacer(modifier = Modifier.height(24.dp))
         }
     }

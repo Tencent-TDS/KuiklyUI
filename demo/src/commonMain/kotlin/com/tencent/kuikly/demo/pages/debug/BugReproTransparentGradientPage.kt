@@ -312,6 +312,95 @@ internal class BugReproTransparentGradientPage : BasePager() {
                         arrayOf(ColorStop(ctx.k20, 0f), ColorStop(Color.WHITE, 1f)))
                 }
 
+                // H. 多过渡区间（含全透明混合拆分与不拆分）
+                ctx.sectionCard(
+                    this,
+                    title = "H. 多过渡区间（含全透明）",
+                    subtitle = "覆盖同RGB不拆分 + 异RGB拆分 + 连续透明 + 多段交替，用于核对三端过渡一致。",
+                ) {
+                    ctx.gradientSample(this, "H1. 6色标混合: RED(0)→T(.2)→RED(.4)→T(.6)→BLUE(.8)→T(1)（白底）", Color.WHITE, Direction.TO_RIGHT,
+                        arrayOf(
+                            ColorStop(Color.RED, 0f),
+                            ColorStop(ctx.tBlack, 0.2f),
+                            ColorStop(Color.RED, 0.4f),
+                            ColorStop(ctx.tBlack, 0.6f),
+                            ColorStop(Color.BLUE, 0.8f),
+                            ColorStop(ctx.tBlack, 1f),
+                        ), 36f)
+                    ctx.gradientSample(this, "H2. 5色标可见+透明: RED(0)→GREEN(.25)→T(.5)→BLUE(.75)→YELLOW(1)", Color.WHITE, Direction.TO_RIGHT,
+                        arrayOf(
+                            ColorStop(Color.RED, 0f),
+                            ColorStop(Color.GREEN, 0.25f),
+                            ColorStop(ctx.tBlack, 0.5f),
+                            ColorStop(Color.BLUE, 0.75f),
+                            ColorStop(Color.YELLOW, 1f),
+                        ), 36f)
+                    ctx.gradientSample(this, "H3. 脉冲波纹: T(0)→WHITE(.25)→T(.5)→WHITE(.75)→T(1)（红底）", ctx.bgRed, Direction.TO_RIGHT,
+                        arrayOf(
+                            ColorStop(ctx.tBlack, 0f),
+                            ColorStop(Color.WHITE, 0.25f),
+                            ColorStop(ctx.tBlack, 0.5f),
+                            ColorStop(Color.WHITE, 0.75f),
+                            ColorStop(ctx.tBlack, 1f),
+                        ), 36f)
+                    ctx.gradientSample(this, "H4. 连续+间隔混合: RED(0)→T(.2)→T(.4)→GREEN(.6)→T(.8)→BLUE(1)", Color.WHITE, Direction.TO_RIGHT,
+                        arrayOf(
+                            ColorStop(Color.RED, 0f),
+                            ColorStop(ctx.tBlack, 0.2f),
+                            ColorStop(ctx.tBlack, 0.4f),
+                            ColorStop(Color.GREEN, 0.6f),
+                            ColorStop(ctx.tBlack, 0.8f),
+                            ColorStop(Color.BLUE, 1f),
+                        ), 36f)
+                    ctx.gradientSample(this, "H5. 同RGB异Alpha夹透明: RED(0)→T(.3)→30%RED(.6)→WHITE(1)（白底）", Color.WHITE, Direction.TO_RIGHT,
+                        arrayOf(
+                            ColorStop(Color.RED, 0f),
+                            ColorStop(ctx.tBlack, 0.3f),
+                            ColorStop(Color(0x4DFF0000L), 0.6f),
+                            ColorStop(Color.WHITE, 1f),
+                        ), 36f)
+                }
+
+                // I. 无全透明色标（全部 alpha > 0）
+                ctx.sectionCard(
+                    this,
+                    title = "I. 无全透明色标对照（全部 alpha > 0）",
+                    subtitle = "均不触发 alpha==0 归一化：I1/I2 理论三端一致，I3~I5 用于观察非零异 α 固有差异。",
+                ) {
+                    ctx.gradientSample(this, "I1. 全不透明4段: RED(0)→GREEN(.33)→BLUE(.66)→WHITE(1)", Color.WHITE, Direction.TO_RIGHT,
+                        arrayOf(
+                            ColorStop(Color.RED, 0f),
+                            ColorStop(Color.GREEN, 0.33f),
+                            ColorStop(Color.BLUE, 0.66f),
+                            ColorStop(Color.WHITE, 1f),
+                        ), 34f)
+                    ctx.gradientSample(this, "I2. 等Alpha(50%)多段: 50%RED→50%GREEN→50%BLUE（理论一致）", Color.WHITE, Direction.TO_RIGHT,
+                        arrayOf(
+                            ColorStop(Color(0x80FF0000L), 0f),
+                            ColorStop(Color(0x8000FF00L), 0.5f),
+                            ColorStop(Color(0x800000FFL), 1f),
+                        ), 34f)
+                    ctx.gradientSample(this, "I3. 异Alpha多段: 20%RED(0)→GREEN(.33)→20%BLUE(.66)→WHITE(1)", Color.WHITE, Direction.TO_RIGHT,
+                        arrayOf(
+                            ColorStop(ctx.r20, 0f),
+                            ColorStop(Color.GREEN, 0.33f),
+                            ColorStop(Color(0x330000FFL), 0.66f),
+                            ColorStop(Color.WHITE, 1f),
+                        ), 36f)
+                    ctx.gradientSample(this, "I4. 极低非零Alpha: 0x02000000(0)→WHITE(.5)→0x02000000(1)（红底）", ctx.bgRed, Direction.TO_RIGHT,
+                        arrayOf(
+                            ColorStop(Color(0x02000000L), 0f),
+                            ColorStop(Color.WHITE, 0.5f),
+                            ColorStop(Color(0x02000000L), 1f),
+                        ), 34f)
+                    ctx.gradientSample(this, "I5. 半透白↔黑: 40%WHITE(0)→BLACK(.5)→40%WHITE(1)（红底）", ctx.bgRed, Direction.TO_RIGHT,
+                        arrayOf(
+                            ColorStop(Color(0x66FFFFFFL), 0f),
+                            ColorStop(Color.BLACK, 0.5f),
+                            ColorStop(Color(0x66FFFFFFL), 1f),
+                        ), 34f)
+                }
+
                 View { attr { height(28f) } }
             }
         }

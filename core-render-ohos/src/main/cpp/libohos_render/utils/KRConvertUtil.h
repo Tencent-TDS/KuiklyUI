@@ -57,8 +57,8 @@ uint32_t ConvertToHexColor(const std::string &colorStr);
 // 思路：分段线性插值中每个区间 [n, n+1] 仅依赖相邻两端点，故仅检查紧邻色标（i - 1 / i + 1）：
 // - 单侧可见（alpha > 0）：将当前全透明色标 RGB 替换为该侧 RGB（不向更远处扫描，连续全透明段恒不可见）；
 // - 两侧可见且 RGB 相同：原地替换为该 RGB（不拆分）；
-// - 两侧可见且 RGB 不同：在同一 location 拆分为两个透明色标，分别继承左右可见色 RGB；
-// - 边界：两端均为可见色（alpha > 0）、RGB 不同且 alpha 不同时不改写。
+// - 两侧可见且 RGB 不同：在同一 location 拆分为两个透明色标，分别继承左右可见色 RGB。
+// 已知边界：区间两端均为可见色（alpha > 0）、RGB 不同且 alpha 不相同时，仍受平台预乘/非预乘插值策略影响，归一化不覆盖。
 void NormalizeTransparentColorStops(std::vector<uint32_t> &colors, std::vector<float> &locations);
 
 ArkUI_BorderStyle ConverToBorderStyle(const std::string &string);

@@ -475,8 +475,8 @@ typedef void (^KRPathRenderAction)(CGContextRef context, CGMutablePathRef path);
         [colors addObject:(__bridge id)color.CGColor];
         [locations addObject:@([colorAndStop.lastObject floatValue])];
     }
-    // 目的：对齐 Canvas fillStyle 线性渐变在多端的过渡效果
-    // 思路：Canvas 走独立解析链路，需在 CGGradientCreateWithColors 前复用同一归一化工具规避非预乘插值发暗
+    // 目的：对齐历史独立 createLinearGradient 指令入口的线性渐变效果（当前 core 侧 fillStyle/strokeStyle 实际走 gradientWithColorStopsStr）
+    // 思路：在 CGGradientCreateWithColors 前复用同一归一化工具规避非预乘插值发暗，避免该入口遗漏
     [KRConvertUtil hr_normalizeTransparentGradientCGColors:colors locations:locations];
     [self addRenderAction:^(CGContextRef context, CGMutablePathRef path) {
         CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
@@ -654,8 +654,8 @@ typedef void (^KRPathRenderAction)(CGContextRef context, CGMutablePathRef path);
         [colors addObject:(__bridge id)color.CGColor];
         [locations addObject:@([colorAndStop.lastObject floatValue])];
     }
-    // 目的：对齐 Canvas strokeStyle 线性渐变在多端的过渡效果
-    // 思路：与 fillStyle 一致，在创建 CGGradient 前复用同一归一化工具处理全透明色标
+    // 目的：对齐 Canvas fillStyle / strokeStyle 共用线性渐变在多端的过渡效果（applyFillStyle 与 applyStrokeStyle 均调用此方法）
+    // 思路：在创建 CGGradient 前复用同一归一化工具处理全透明色标
     [KRConvertUtil hr_normalizeTransparentGradientCGColors:colors locations:locations];
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
     CGFloat locationsC[locations.count];

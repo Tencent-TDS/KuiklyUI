@@ -323,7 +323,7 @@ private fun GradientTransparentReproContent() {
         item {
             SectionCard(
                 title = "H. 多过渡区间（含全透明）",
-                subtitle = "覆盖同RGB不拆分 + 异RGB拆分 + 连续透明 + 多段交替，用于核对三端过渡一致。",
+                subtitle = "覆盖同RGB不拆分 + 异RGB拆分 + 连续透明 + 多段交替；H1~H4 理论三端一致，H5 末段为已知边界对照。",
             ) {
                 GradientSample("H1. 6色标混合: Red(0)→T(.2)→Red(.4)→T(.6)→Blue(.8)→T(1)", Color.White,
                     Brush.horizontalGradient(
@@ -359,7 +359,7 @@ private fun GradientTransparentReproContent() {
                         0.8f to TBlack,
                         1f to Color.Blue,
                     ), 36.dp)
-                GradientSample("H5. 同RGB异Alpha夹透明: Red(0)→T(.3)→30%Red(.6)→White(1)", Color.White,
+                GradientSample("H5. 同RGB异Alpha夹透明（末段30%Red→White为已知边界）", Color.White,
                     Brush.horizontalGradient(
                         0f to Color.Red,
                         0.3f to TBlack,

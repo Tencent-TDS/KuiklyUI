@@ -316,7 +316,7 @@ internal class BugReproTransparentGradientPage : BasePager() {
                 ctx.sectionCard(
                     this,
                     title = "H. 多过渡区间（含全透明）",
-                    subtitle = "覆盖同RGB不拆分 + 异RGB拆分 + 连续透明 + 多段交替，用于核对三端过渡一致。",
+                    subtitle = "覆盖同RGB不拆分 + 异RGB拆分 + 连续透明 + 多段交替；H1~H4 理论三端一致，H5 末段为已知边界对照。",
                 ) {
                     ctx.gradientSample(this, "H1. 6色标混合: RED(0)→T(.2)→RED(.4)→T(.6)→BLUE(.8)→T(1)（白底）", Color.WHITE, Direction.TO_RIGHT,
                         arrayOf(
@@ -352,7 +352,7 @@ internal class BugReproTransparentGradientPage : BasePager() {
                             ColorStop(ctx.tBlack, 0.8f),
                             ColorStop(Color.BLUE, 1f),
                         ), 36f)
-                    ctx.gradientSample(this, "H5. 同RGB异Alpha夹透明: RED(0)→T(.3)→30%RED(.6)→WHITE(1)（白底）", Color.WHITE, Direction.TO_RIGHT,
+                    ctx.gradientSample(this, "H5. 同RGB异Alpha夹透明（末段30%RED→WHITE为已知边界）", Color.WHITE, Direction.TO_RIGHT,
                         arrayOf(
                             ColorStop(Color.RED, 0f),
                             ColorStop(ctx.tBlack, 0.3f),

@@ -243,7 +243,9 @@ static const NSInteger KRDefaultKeyboardAnimationCurve = 7;
 
 - (void)setCss_transform:(NSString *)css_transform {
     css_transform = [UIView css_string:css_transform];
-    if (self.css_transform != css_transform) {
+    // 使用内容比较而非指针比较，避免新构造的等值 transform 字符串重复触发 applyToView:；
+    // 保留 != 用于拦截双 nil（Objective-C 中 [nil isEqualToString:nil] 返回 NO）以及同指针快速短路
+    if (self.css_transform != css_transform && ![self.css_transform isEqualToString:css_transform]) {
         CSSTransform *oldTransform = self.css_transformImp;
         if (css_transform == nil) {
             self.frame = CGRectZero;
@@ -1268,6 +1270,10 @@ static const NSInteger KRDefaultKeyboardAnimationCurve = 7;
 // 设置新瞄点后且frame保持不变
 - (void)hr_setAnchorPointAndKeepFrame:(CGPoint)anchorPoint {
     CGPoint oldAnchorPoint = self.layer.anchorPoint;
+    // 锚点未变化时提前返回，避免无意义写入 anchorPoint/position 触发额外 CA 事务或动画
+    if (CGPointEqualToPoint(oldAnchorPoint, anchorPoint)) {
+        return;
+    }
     CGPoint oldPosition = self.layer.position;
     CGPoint newPosition = CGPointMake(oldPosition.x + (anchorPoint.x - oldAnchorPoint.x) * self.bounds.size.width,
                                       oldPosition.y + (anchorPoint.y - oldAnchorPoint.y) * self.bounds.size.height);
@@ -2088,14 +2094,19 @@ typedef NS_OPTIONS(NSUInteger, CSSAnimationType) {
 #pragma mark - Transform Application
 
 - (void)applyTransformToView:(UIView *)view {
+    // view.transform 与 view.layer.transform 共享同一个底层 4x4 矩阵：
+    // 去掉“先归零再重设”的双写，并在写入前做等值短路，避免动画块内产生翻倍的 additive 动画
     if (self.is3D) {
-        // Clear 2D transform before applying 3D
-        view.transform = CGAffineTransformIdentity;
-        view.layer.transform = self.transform3D;
+        if (!CATransform3DEqualToTransform(view.layer.transform, self.transform3D)) {
+            view.layer.transform = self.transform3D;
+        }
     } else {
-        // Clear 3D transform before applying 2D
-        view.layer.transform = CATransform3DIdentity;
-        view.transform = self.affineTransform;
+        CATransform3D currentTransform = view.layer.transform;
+        // 当前为 3D 时不可按 2D 截取比较，否则可能误判相等而未还原透视/Z 轴状态
+        if (!CATransform3DIsAffine(currentTransform) ||
+            !CGAffineTransformEqualToTransform(CATransform3DGetAffineTransform(currentTransform), self.affineTransform)) {
+            view.transform = self.affineTransform;
+        }
     }
 }
 

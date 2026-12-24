@@ -41,6 +41,8 @@ ArkUI_TextAlignment ConvertToArkUITextAlign(const std::string &textAlign);
 
 OH_Drawing_TextAlign ConvertToTextAlign(const std::string &textAlign);
 
+OH_Drawing_TextVerticalAlignment ConvertToTextVerticalAlignment(const std::string &verticalAlign);
+
 OH_Drawing_TextDecoration ConvertToTextDecoration(const std::string &textDecoration);
 
 OH_Drawing_EllipsisModal ConvertToTextBreakMode(const std::string &breakeMode);

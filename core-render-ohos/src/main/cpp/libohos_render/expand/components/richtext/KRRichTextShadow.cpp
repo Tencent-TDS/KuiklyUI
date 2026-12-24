@@ -675,7 +675,7 @@ OH_Drawing_Typography *KRRichTextShadow::BuildTextTypography(double constraint_w
             if (&OH_Drawing_SetTypographyVerticalAlignment != nullptr) {
                 OH_Drawing_SetTypographyVerticalAlignment(
                     typoStyle,
-                    KRParagraph::ConvertToTextVerticalAlignment(GetKRValue(u"verticalAlign", props_, props_)->toString()));
+                    kuikly::util::ConvertToTextVerticalAlignment(GetKRValue(u"verticalAlign", props_, props_)->toString()));
             }
             handler = CreateTypographyHandler(typoStyle);
         } else {

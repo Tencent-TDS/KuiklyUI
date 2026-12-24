@@ -34,7 +34,6 @@ class KRParagraph final {
     ArkUI_StyledString *GetStyledString();
     int SpanIndexAt(float spanX, float spanY);
     std::tuple<float, float, float, float> SpanRect(int spanIndex);
-    static OH_Drawing_TextVerticalAlignment ConvertToTextVerticalAlignment(const std::string &vertical_align);
 
   private:
     OH_Drawing_ShaderEffect *CreateShaderEffect(std::shared_ptr<kuikly::util::KRLinearGradientParser> linearGradient);

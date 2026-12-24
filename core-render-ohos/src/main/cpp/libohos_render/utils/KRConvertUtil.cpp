@@ -135,6 +135,19 @@ OH_Drawing_TextAlign ConvertToTextAlign(const std::string &textAlign) {
     // OH_Drawing_SetTextStyleDecoration(OH_Drawing_TextStyle *, int)
 }
 
+OH_Drawing_TextVerticalAlignment ConvertToTextVerticalAlignment(const std::string &verticalAlign) {
+    if (verticalAlign == "baseline") {
+        return TEXT_VERTICAL_ALIGNMENT_BASELINE;
+    }
+    if (verticalAlign == "top") {
+        return TEXT_VERTICAL_ALIGNMENT_TOP;
+    }
+    if (verticalAlign == "bottom") {
+        return TEXT_VERTICAL_ALIGNMENT_BOTTOM;
+    }
+    return TEXT_VERTICAL_ALIGNMENT_CENTER;
+}
+
 OH_Drawing_TextDecoration ConvertToTextDecoration(const std::string &textDecoration) {
     if (textDecoration == "underline") {
         return TEXT_DECORATION_UNDERLINE;

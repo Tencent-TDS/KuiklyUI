@@ -70,6 +70,66 @@ static const CGFloat kMagnifierShadowOpacity = 0.25;
     return self;
 }
 
+- (void)setViewToMagnify:(UIView *)viewToMagnify {
+    _viewToMagnify = viewToMagnify;
+#if !TARGET_OS_OSX
+    UIColor *resolvedBg = [self resolvedOpaqueBackgroundColor];
+    self.contentImageView.backgroundColor = resolvedBg;
+    self.contentImageView.opaque = YES;
+#endif
+}
+
+- (UIColor *)resolvedOpaqueBackgroundColor {
+#if TARGET_OS_OSX
+    return [UIColor whiteColor];
+#else
+    NSMutableArray<UIColor *> *translucentLayers = [NSMutableArray array];
+    UIColor *opaqueBase = nil;
+
+    UIView *cur = self.viewToMagnify;
+    NSInteger depth = 0;
+    while (cur && ![cur isKindOfClass:[UIWindow class]] && depth < 20) {
+        UIColor *bg = cur.backgroundColor;
+        if (bg) {
+            UIColor *resolved = bg;
+            if (@available(iOS 13.0, *)) {
+                resolved = [bg resolvedColorWithTraitCollection:self.traitCollection];
+            }
+            CGFloat r = 0, g = 0, b = 0, a = 0;
+            if ([resolved getRed:&r green:&g blue:&b alpha:&a] && a > 0.001) {
+                if (a >= 0.999) {
+                    opaqueBase = [UIColor colorWithRed:r green:g blue:b alpha:1.0];
+                    break;
+                } else {
+                    [translucentLayers addObject:[UIColor colorWithRed:r green:g blue:b alpha:a]];
+                }
+            }
+        }
+        cur = cur.superview;
+        depth++;
+    }
+
+    if (!opaqueBase) {
+        opaqueBase = [UIColor whiteColor];
+    }
+
+    CGFloat baseR = 1.0, baseG = 1.0, baseB = 1.0, baseA = 1.0;
+    [opaqueBase getRed:&baseR green:&baseG blue:&baseB alpha:&baseA];
+
+    // 从外层底色向内层半透明逐层 alpha 合成，保证最终输出完全不透明
+    for (NSInteger i = (NSInteger)translucentLayers.count - 1; i >= 0; i--) {
+        CGFloat lr = 0, lg = 0, lb = 0, la = 0;
+        if ([translucentLayers[i] getRed:&lr green:&lg blue:&lb alpha:&la]) {
+            baseR = lr * la + baseR * (1.0 - la);
+            baseG = lg * la + baseG * (1.0 - la);
+            baseB = lb * la + baseB * (1.0 - la);
+        }
+    }
+
+    return [UIColor colorWithRed:baseR green:baseG blue:baseB alpha:1.0];
+#endif
+}
+
 - (void)setTouchPoint:(CGPoint)touchPoint {
     _touchPoint = touchPoint;
     [self updateMagnification];
@@ -99,14 +159,22 @@ static const CGFloat kMagnifierShadowOpacity = 0.25;
 #else
     if (!self.viewToMagnify || !self.superview) return;
 
+    UIColor *resolvedBg = [self resolvedOpaqueBackgroundColor];
+    self.contentImageView.backgroundColor = resolvedBg;
+    self.contentImageView.opaque = YES;
+
     UIGraphicsImageRendererFormat *format = [[UIGraphicsImageRendererFormat alloc] init];
     format.scale = [UIScreen mainScreen].scale;
-    format.opaque = NO;
+    format.opaque = YES;
 
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:self.bounds.size format:format];
 
     UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext * _Nonnull rendererContext) {
         CGContextRef ctx = rendererContext.CGContext;
+
+        // 先填充不透明底色，防止 viewToMagnify 透明导致底层文字透出重影
+        [resolvedBg setFill];
+        UIRectFill(self.bounds);
 
         // Translate and scale to center the point and magnify.
         CGContextTranslateCTM(ctx, self.bounds.size.width / 2, self.bounds.size.height / 2);

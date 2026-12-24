@@ -766,14 +766,18 @@ NSString *const kGradientInfoKeyGlobalRange = @"globalRange";
     for (UIColor *color in info.colors) {
         [cgColors addObject:(__bridge id)(color.CGColor)];
     }
+    // 目的：对齐富文本渐变（TextAttr / SpanStyle）在多端的过渡效果，同时避免原地修改 info.locations 影响调用方
+    // 思路：拷贝 locations 为可变数组后复用公共归一化工具，再传给 CGGradientCreateWithColors
+    NSMutableArray<NSNumber *> *normalizedLocations = [info.locations mutableCopy];
+    [KRConvertUtil hr_normalizeTransparentGradientCGColors:cgColors locations:normalizedLocations];
     
-    NSUInteger locationsCount = info.locations.count;
+    NSUInteger locationsCount = normalizedLocations.count;
     CGFloat *locations = (CGFloat *)malloc(sizeof(CGFloat) * locationsCount);
     if (!locations) {
         return nil;
     }
     for (NSUInteger i = 0; i < locationsCount; i++) {
-        locations[i] = [info.locations[i] floatValue];
+        locations[i] = [normalizedLocations[i] floatValue];
     }
     
     // 通过 CAGradientLayer 计算渐变方向对应的起点和终点

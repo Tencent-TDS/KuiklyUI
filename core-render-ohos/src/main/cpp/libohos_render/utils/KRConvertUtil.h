@@ -19,7 +19,9 @@
 #include <arkui/native_type.h>
 #include <native_drawing/drawing_text_typography.h>
 #include <cstddef>
+#include <cstdint>
 #include <string>
+#include <vector>
 #include "libohos_render/foundation/KRBorderRadiuses.h"
 #include "libohos_render/foundation/KRSize.h"
 #include "libohos_render/foundation/type/KRRenderValue.h"
@@ -50,6 +52,16 @@ OH_Drawing_EllipsisModal ConvertToTextBreakMode(const std::string &breakeMode);
 OH_Drawing_FontStyle ConvertToFontStyle(const std::string &fontStyle);
 
 uint32_t ConvertToHexColor(const std::string &colorStr);
+
+// 归一化线性渐变中的全透明色标（alpha == 0），使鸿蒙非预乘 Alpha 插值效果与 Android/Web 的预乘插值对齐。
+// 目的：消除透明黑（如 0x00000000）向可见色过渡时因 RGB(0,0,0) 参与线性插值造成的发暗/灰黑带；
+//       放在 KRConvertUtil 与 ConvertToHexColor 同处，便于 View/Text/Canvas 复用并覆盖宿主颜色 token，且不改动 core/。
+// 思路：分段线性插值中每个区间 [n, n+1] 仅依赖相邻两端点，故仅检查紧邻色标（i - 1 / i + 1）：
+// - 单侧可见（alpha > 0）：将当前全透明色标 RGB 替换为该侧 RGB（不向更远处扫描，连续全透明段恒不可见）；
+// - 两侧可见且 RGB 相同：原地替换为该 RGB（不拆分）；
+// - 两侧可见且 RGB 不同：在同一 location 拆分为两个透明色标，分别继承左右可见色 RGB。
+// 已知边界：区间两端均为可见色（alpha > 0）、RGB 不同且 alpha 不相同时，仍受平台预乘/非预乘插值策略影响，归一化不覆盖。
+void NormalizeTransparentColorStops(std::vector<uint32_t> &colors, std::vector<float> &locations);
 
 ArkUI_BorderStyle ConverToBorderStyle(const std::string &string);
 

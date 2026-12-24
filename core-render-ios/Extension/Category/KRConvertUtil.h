@@ -71,6 +71,17 @@ typedef NS_ENUM(NSInteger, KRTextDecorationLineType) {
 
 + (void)hr_setStartPointAndEndPointWithLayer:(CAGradientLayer *)layer direction:(CSSGradientDirection)direction;
 
+/// 归一化线性渐变中的全透明色标（alpha == 0），使 iOS/macOS 非预乘 Alpha 插值效果与 Android/Web 的预乘插值对齐。
+/// 目的：消除透明黑（如 0x00000000）向可见色过渡时因 RGB(0,0,0) 参与线性插值造成的发暗/灰黑带；
+///       放在 Render 层解析颜色后执行，可同时覆盖宿主扩展颜色 token，且不改动 core/ 与 Android/Web。
+/// 思路：分段线性插值中每个区间 [n, n+1] 仅依赖相邻两端点，故仅检查紧邻色标（i - 1 / i + 1）：
+/// - 单侧可见（alpha > 0）：将当前全透明色标 RGB 替换为该侧 RGB（不向更远处扫描，连续全透明段恒不可见）；
+/// - 两侧可见且 RGB 相同：原地替换为该 RGB（不拆分）；
+/// - 两侧可见且 RGB 不同：在同一 location 拆分为两个透明色标，分别继承左右可见色 RGB。
+/// 已知边界：区间两端均为可见色（alpha > 0）、RGB 不同且 alpha 不相同时，仍受平台预乘/非预乘插值策略影响，归一化不覆盖。
++ (void)hr_normalizeTransparentGradientCGColors:(NSMutableArray *)cgColors
+                                      locations:(NSMutableArray<NSNumber *> *)locations;
+
 + (UIBezierPath *)hr_bezierPathWithRoundedRect:(CGRect)rect
                            topLeftCornerRadius:(CGFloat)topLeftCornerRadius
                            topRightCornerRadius:(CGFloat)topRightCornerRadius

@@ -194,6 +194,86 @@ uint32_t ConvertToHexColor(const std::string &colorStr) {
     return 0;
 }
 
+// 目的：使鸿蒙非预乘 Alpha 插值在存在全透明端点时与 Android/Web 预乘插值保持一致
+// 思路：不改动 ArkUI 原生渐变 API，仅利用 alpha == 0 时改写 RGB 对端点本身无副作用的特性，
+//       在紧邻区间 [i-1, i] / [i, i+1] 内令透明端点 RGB 与相邻可见端点一致，使两套公式退化为恒等
+void NormalizeTransparentColorStops(std::vector<uint32_t> &colors, std::vector<float> &locations) {
+    constexpr uint32_t kRgbMask = 0x00FFFFFFu;
+    const size_t count = colors.size();
+    if (count < 2 || count != locations.size()) {
+        return;
+    }
+    // 颜色格式为 0xAARRGGBB，仅对 alpha == 0 的色标进行归一化
+    auto isFullyTransparent = [](uint32_t c) { return ((c >> 24) & 0xFFu) == 0u; };
+    auto isVisible = [](uint32_t c) { return ((c >> 24) & 0xFFu) > 0u; };
+
+    // 零分配快路径：仅在首次需要改写时分配结果数组，避免无透明色标或已对齐场景产生额外拷贝
+    bool hasResult = false;
+    std::vector<uint32_t> resultColors;
+    std::vector<float> resultLocations;
+
+    for (size_t i = 0; i < count; ++i) {
+        const uint32_t current = colors[i];
+        const float stop = locations[i];
+        // 非全透明色标携带真实可见颜色，改写 RGB 会破坏业务意图，直接保留
+        if (!isFullyTransparent(current)) {
+            if (hasResult) {
+                resultColors.push_back(current);
+                resultLocations.push_back(stop);
+            }
+            continue;
+        }
+
+        // 仅检查紧邻色标（i - 1 / i + 1）：若紧邻也是全透明，对应区间恒透明不可见，无需向外扫描
+        const bool hasPrevVisible = (i > 0) && isVisible(colors[i - 1]);
+        const bool hasNextVisible = (i + 1 < count) && isVisible(colors[i + 1]);
+        const uint32_t prevColor = hasPrevVisible ? colors[i - 1] : 0u;
+        const uint32_t nextColor = hasNextVisible ? colors[i + 1] : 0u;
+
+        // 两侧均为可见色且 RGB 不同时，单个透明节点无法同时满足左右两个区间，需在同 location 拆分
+        const bool needSplit =
+            hasPrevVisible && hasNextVisible && ((prevColor & kRgbMask) != (nextColor & kRgbMask));
+        // 仅单侧可见，或两侧可见且 RGB 相同，原地替换为单一目标 RGB 即可
+        const bool hasSingleTarget = !needSplit && (hasPrevVisible || hasNextVisible);
+        const uint32_t singleTarget = hasPrevVisible ? prevColor : nextColor;
+
+        const bool changed =
+            needSplit || (hasSingleTarget && ((current & kRgbMask) != (singleTarget & kRgbMask)));
+        if (!changed) {
+            if (hasResult) {
+                resultColors.push_back(current);
+                resultLocations.push_back(stop);
+            }
+            continue;
+        }
+
+        if (!hasResult) {
+            hasResult = true;
+            resultColors.reserve(count + 1);
+            resultLocations.reserve(count + 1);
+            for (size_t j = 0; j < i; ++j) {
+                resultColors.push_back(colors[j]);
+                resultLocations.push_back(locations[j]);
+            }
+        }
+
+        if (needSplit) {
+            resultColors.push_back(prevColor & kRgbMask);
+            resultLocations.push_back(stop);
+            resultColors.push_back(nextColor & kRgbMask);
+            resultLocations.push_back(stop);
+        } else {
+            resultColors.push_back(singleTarget & kRgbMask);
+            resultLocations.push_back(stop);
+        }
+    }
+
+    if (hasResult) {
+        colors.swap(resultColors);
+        locations.swap(resultLocations);
+    }
+}
+
 ArkUI_BorderStyle ConverToBorderStyle(const std::string &string) {
     if (string == "dotted") {
         return ARKUI_BORDER_STYLE_DOTTED;

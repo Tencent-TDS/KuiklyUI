@@ -875,9 +875,9 @@ internal class TestPage : BasePager() {
 
 :::
 
-### verticalAlign方法
+### verticalAlign方法 <Badge text="2.35.0 及以上支持" type="warn"/>
 
-设置文本在行框内的垂直对齐方式，以及 `RichText` 同行不同字号混排时的对齐基准。仅作用于 `Text` / `RichText` 根属性（`Span` 内设置无效）。
+自 `2.35.0` 版本起支持。设置文本在行框内的垂直对齐方式，以及 `RichText` 同行不同字号混排时的对齐基准。仅作用于 `Text` / `RichText` 根属性（`Span` 内设置无效）。
 
 <div class="table-01">
 
@@ -899,8 +899,9 @@ internal class TestPage : BasePager() {
 </div>
 
 ::: tip 平台说明
-- **Android / iOS**：全版本支持。
-- **HarmonyOS**：需系统 **API 20+** 原生支持；API 20 以下忽略该属性，维持原有默认表现。
+- **支持版本**：Kuikly **2.35.0 及以上**支持。
+- **Android / iOS**：全系统版本支持；`lineHeight` 场景按行框对齐，混排场景按 run 级对齐。
+- **HarmonyOS**：需系统 **API 20+** 原生支持（按整行行盒对齐）；API 20 以下忽略该属性，维持原有默认表现。
 - **`RichText` 使用注意**：`verticalAlign` 仅在 `RichText.attr {}` 上生效，不支持在单个 `Span {}` 中单独设置；若同一段内需要不同对齐，请拆分为多个 `RichText`。
 :::
 

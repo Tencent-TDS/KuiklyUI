@@ -1200,7 +1200,7 @@ static CGFloat kr_calcRunAlignDelta(KRTextVerticalAlign align, UIFont *refFont, 
 
 - (void)setHr_verticalAlign:(KRTextVerticalAlign)hr_verticalAlign{
     id value = (hr_verticalAlign != KRTextVerticalAlignNone) ? @(hr_verticalAlign) : nil;
-    objc_setAssociatedObject(self, @selector(hr_verticalAlign), value, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(self, @selector(hr_verticalAlign), value, OBJC_ASSOCIATION_RETAIN);
 }
 
 /// 测量元数据（CoreText 测量后存储，渲染树惰性构建时还原 lineHeight/lines/mode/margin/isBreakLine）

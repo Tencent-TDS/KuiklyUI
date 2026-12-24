@@ -432,6 +432,17 @@ open class TextSpan : TextAttr(), ISpan {
         return super.value(value)
     }
 
+    /**
+     * RichText 内 Span 不支持独立 verticalAlign，调用无效；如需不同对齐方式请拆分 RichText 实现。
+     */
+    @Deprecated(
+        message = "RichText 内 Span 不支持独立 verticalAlign，如需不同对齐方式请拆分 RichText 实现。",
+        level = DeprecationLevel.WARNING
+    )
+    override fun verticalAlign(align: VerticalAlign): TextAttr {
+        return this
+    }
+
     override fun hasClickEvent(): Boolean {
         return clickHandlerFn != null
     }

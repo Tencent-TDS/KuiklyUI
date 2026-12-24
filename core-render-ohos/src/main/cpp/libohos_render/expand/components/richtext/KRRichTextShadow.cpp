@@ -670,10 +670,12 @@ OH_Drawing_Typography *KRRichTextShadow::BuildTextTypography(double constraint_w
                  */
                 OH_Drawing_TypographyTextSetHeightBehavior(typoStyle, TEXT_HEIGHT_DISABLE_ALL);
             }
-            // 设置文本垂直居中：API 20+ 系统支持 OH_Drawing_SetTypographyVerticalAlignment
+            // 设置文本垂直对齐：API 20+ 系统支持 OH_Drawing_SetTypographyVerticalAlignment（未设置默认 CENTER）
             // 弱符号检查：地址为 nullptr 表示当前系统不提供该接口，将回退到基线 work around
             if (&OH_Drawing_SetTypographyVerticalAlignment != nullptr) {
-                OH_Drawing_SetTypographyVerticalAlignment(typoStyle, TEXT_VERTICAL_ALIGNMENT_CENTER);
+                OH_Drawing_SetTypographyVerticalAlignment(
+                    typoStyle,
+                    kuikly::util::ConvertToTextVerticalAlignment(GetKRValue(u"verticalAlign", props_, props_)->toString()));
             }
             handler = CreateTypographyHandler(typoStyle);
         } else {

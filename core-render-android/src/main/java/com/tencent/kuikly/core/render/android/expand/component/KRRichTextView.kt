@@ -34,6 +34,8 @@ import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.text.TextUtils
 import android.text.style.LeadingMarginSpan
+import android.text.style.MetricAffectingSpan
+import android.text.style.ReplacementSpan
 import android.util.SizeF
 import android.view.ViewGroup
 import androidx.annotation.RequiresApi
@@ -377,6 +379,7 @@ open class KRTextProps(private val kuiklyContext: IKuiklyRenderContext?) {
         const val PROP_KEY_FONT_VARIANT = "fontVariant"
         const val PROP_KEY_HEAD_INDENT = "headIndent"
         const val PROP_KEY_LINE_HEIGHT = "lineHeight"
+        const val PROP_KEY_VERTICAL_ALIGN = "verticalAlign"
         const val PROP_KEY_BACKGROUND_IMAGE = KRCssConst.BACKGROUND_IMAGE
         const val PROP_KEY_TEXT_SHADOW = "textShadow"
         const val PROP_KEY_TEXT_POST_PROCESSOR = "textPostProcessor"
@@ -471,6 +474,11 @@ open class KRTextProps(private val kuiklyContext: IKuiklyRenderContext?) {
     var lineHeight = UNSET_LINE_HEIGHT
 
     /**
+     * 行内垂直对齐方式
+     */
+    internal var verticalAlign: KRVerticalAlign? = null
+
+    /**
      * 首行缩进
      */
     var richTextHeadIndent = 0
@@ -523,6 +531,7 @@ open class KRTextProps(private val kuiklyContext: IKuiklyRenderContext?) {
             PROP_KEY_FONT_FAMILY -> fontFamily = propValue as String
             PROP_KEY_FONT_SIZE -> fontSize = propValue.toNumberFloat()
             PROP_KEY_LINE_HEIGHT -> lineHeight = kuiklyContext.toPxF(propValue.toNumberFloat())
+            PROP_KEY_VERTICAL_ALIGN -> verticalAlign = KRVerticalAlign.from(propValue as? String)
             PROP_KEY_BACKGROUND_IMAGE -> backgroundImage = propValue as String
             PROP_KEY_HEAD_INDENT -> richTextHeadIndent = kuiklyContext.toPxI(propValue.toNumberFloat())
             PROP_KEY_TEXT_SHADOW -> {
@@ -735,7 +744,7 @@ class KRRichTextShadow : IKuiklyRenderShadowExport, IKuiklyRenderContextWrapper 
         val simpleText = SpannableStringBuilder(textProps.text)
         if (textProps.lineHeight != KRTextProps.UNSET_LINE_HEIGHT) {
             simpleText.setSpan(
-                HRLineHeightSpan(textProps.lineHeight.toInt()),
+                HRLineHeightSpan(textProps.lineHeight.toInt(), textProps.verticalAlign),
                 0,
                 simpleText.length,
                 Spannable.SPAN_INCLUSIVE_EXCLUSIVE
@@ -814,7 +823,7 @@ class KRRichTextShadow : IKuiklyRenderShadowExport, IKuiklyRenderContextWrapper 
     ): Layout {
         val textSource = postProcessText(text)
         val desiredWidth = getDesiredWith(textSource, constraintSize, measureMode)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val layout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             // JustifiedLayout 只支持从左到右，含双向文本时按左对齐排版
             if (textProps.textAlign == KRTextProps.TEXT_ALIGN_JUSTIFY &&
                 !Bidi.requiresBidi(textSource.toString().toCharArray(), 0, textSource.length)
@@ -822,10 +831,17 @@ class KRRichTextShadow : IKuiklyRenderShadowExport, IKuiklyRenderContextWrapper 
                 return createJustifiedLayout(textSource, desiredWidth)
             }
             if (!shouldAvoidSetIndents()) {
-                return createLineLimitedStaticLayout(textSource, desiredWidth)
+                createLineLimitedStaticLayout(textSource, desiredWidth)
+            } else {
+                createLegacyStaticLayout(textSource, desiredWidth)
             }
+        } else {
+            createLegacyStaticLayout(textSource, desiredWidth)
         }
-        return createLegacyStaticLayout(textSource, desiredWidth)
+        if (isRichTextMode) {
+            applyPerLineVerticalAlign(layout, textSource)
+        }
+        return layout
     }
 
     private fun postProcessText(text: SpannableStringBuilder): CharSequence {
@@ -850,17 +866,23 @@ class KRRichTextShadow : IKuiklyRenderShadowExport, IKuiklyRenderContextWrapper 
 
     @RequiresApi(Build.VERSION_CODES.M)
     private fun createJustifiedLayout(textSource: CharSequence, desiredWidth: Int): Layout {
-        if (shouldAvoidSetIndents()) {
+        val staticLayout = if (shouldAvoidSetIndents()) {
             val probe = createStaticLayout(textSource, desiredWidth, Int.MAX_VALUE, null, null)
             if (textProps.numberOfLines == 0 || probe.lineCount <= textProps.numberOfLines) {
-                return JustifiedLayout(probe)
+                probe
+            } else {
+                textProps.isLineBreakMargin = true
+                val truncated = ellipsizeToLineLimit(textSource, probe, desiredWidth, textProps.lineBreakMargin)
+                createStaticLayout(truncated, desiredWidth, Int.MAX_VALUE, null, null)
             }
-            textProps.isLineBreakMargin = true
-            val truncated = ellipsizeToLineLimit(textSource, probe, desiredWidth, textProps.lineBreakMargin)
-            return JustifiedLayout(createStaticLayout(truncated, desiredWidth, Int.MAX_VALUE, null, null))
+        } else {
+            // 末行缩进只作用于被截断的最后一行，该行不拉伸，JustifiedLayout 无需知道缩进
+            createLineLimitedStaticLayout(textSource, desiredWidth)
         }
-        // 末行缩进只作用于被截断的最后一行，该行不拉伸，JustifiedLayout 无需知道缩进
-        return JustifiedLayout(createLineLimitedStaticLayout(textSource, desiredWidth))
+        if (isRichTextMode) {
+            applyPerLineVerticalAlign(staticLayout, textSource)
+        }
+        return JustifiedLayout(staticLayout)
     }
 
     /**
@@ -1002,6 +1024,85 @@ class KRRichTextShadow : IKuiklyRenderShadowExport, IKuiklyRenderContextWrapper 
                 SizeF(0f, 0f)
             } else {
                 SizeF(layout.width.toFloat(), layout.height.toFloat())
+            }
+        }
+    }
+
+    /**
+     * 排版完成后按真实行（覆盖硬换行与软折行）计算每行参考字体度量，
+     * 并仅通过只影响绘制的 [LineVerticalAlignSpan] 施加 baselineShift，避免跨行互相拉偏或破坏断行。
+     */
+    private fun applyPerLineVerticalAlign(layout: Layout, textSource: CharSequence) {
+        val align = textProps.verticalAlign
+        if (align == null || align == KRVerticalAlign.BASELINE) {
+            return
+        }
+        val spanned = (layout.text as? Spanned) ?: (textSource as? Spanned) ?: return
+        val target = (layout.text as? Spannable) ?: (textSource as? Spannable) ?: return
+        if (target.length < layout.text.length) {
+            return
+        }
+        // 防御 textPostProcessor 复用 Spannable 导致二次调用时 baselineShift 翻倍叠加
+        target.getSpans(0, target.length, LineVerticalAlignSpan::class.java).forEach {
+            target.removeSpan(it)
+        }
+        val workPaint = TextPaint()
+        val runs = mutableListOf<IntArray>()
+        for (line in 0 until layout.lineCount) {
+            val lineStart = layout.getLineStart(line)
+            var lineEnd = layout.getLineEnd(line)
+            while (lineEnd > lineStart && (spanned[lineEnd - 1] == '\n' || spanned[lineEnd - 1] == '\r')) {
+                lineEnd--
+            }
+            if (lineEnd <= lineStart) {
+                continue
+            }
+            runs.clear()
+            var pos = lineStart
+            var refAscent = 0
+            var refDescent = 0
+            var refHeight = -1
+            while (pos < lineEnd) {
+                val next = spanned.nextSpanTransition(pos, lineEnd, MetricAffectingSpan::class.java)
+                val spanList = spanned.getSpans(pos, next, MetricAffectingSpan::class.java)
+                if (spanList.none { it is ReplacementSpan }) {
+                    workPaint.set(textPaint)
+                    // 避免复用 Shadow 的 textPaint 残留 simpleText 的描边/粗体/装饰状态
+                    workPaint.style = Paint.Style.FILL
+                    workPaint.strokeWidth = 0f
+                    workPaint.isFakeBoldText = false
+                    workPaint.isUnderlineText = false
+                    workPaint.isStrikeThruText = false
+                    spanList.forEach { it.updateMeasureState(workPaint) }
+                    val fm = workPaint.fontMetricsInt
+                    val runHeight = -fm.ascent + fm.descent
+                    runs.add(intArrayOf(pos, next, fm.ascent, fm.descent))
+                    if (runHeight > refHeight || (runHeight == refHeight && fm.ascent < refAscent)) {
+                        refHeight = runHeight
+                        refAscent = fm.ascent
+                        refDescent = fm.descent
+                    }
+                }
+                pos = next
+            }
+            if (runs.size <= 1) {
+                continue
+            }
+            for ((start, end, ascent, descent) in runs) {
+                val shift = when (align) {
+                    KRVerticalAlign.TOP -> refAscent - ascent
+                    KRVerticalAlign.BOTTOM -> refDescent - descent
+                    KRVerticalAlign.CENTER -> (((refAscent + refDescent) - (ascent + descent)) / 2f).roundToInt()
+                    KRVerticalAlign.BASELINE -> 0
+                }
+                if (shift != 0 && end <= target.length) {
+                    target.setSpan(
+                        LineVerticalAlignSpan(shift),
+                        start,
+                        end,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                }
             }
         }
     }

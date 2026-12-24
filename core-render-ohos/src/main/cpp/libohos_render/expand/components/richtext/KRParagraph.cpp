@@ -227,9 +227,11 @@ ArkUI_StyledString *KRParagraph::GetStyledString() {
 OH_Drawing_TypographyStyle *KRParagraph::CreateTypographyStyle() {
     OH_Drawing_TypographyStyle *typography_style = OH_Drawing_CreateTypographyStyle();
 
-    // 垂直居中：系统 API 20+ 支持时使用新接口，后续基线策略会相应调整
+    // 仅 Text / RichText 根属性生效。未设置时 API 20+ 保持 CENTER 默认。
     if (&OH_Drawing_SetTypographyVerticalAlignment != nullptr) {
-        OH_Drawing_SetTypographyVerticalAlignment(typography_style, TEXT_VERTICAL_ALIGNMENT_CENTER);
+        OH_Drawing_SetTypographyVerticalAlignment(
+            typography_style,
+            kuikly::util::ConvertToTextVerticalAlignment(GetKTValue(u"verticalAlign", props_, props_)->toString()));
     }
 
     auto numberOfLines = GetKTValue(u"numberOfLines", props_, props_)->toInt();

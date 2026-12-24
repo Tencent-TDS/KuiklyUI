@@ -401,6 +401,42 @@ internal class BugReproTransparentGradientPage : BasePager() {
                         ), 34f)
                 }
 
+                // J. 强对比底色对照（底层纯色与渐变色色相严格区分，方便肉眼捕捉暗带或串色）
+                val bgOrange = Color(0xFFFF6D00L)
+                ctx.sectionCard(
+                    this,
+                    title = "J. 强对比底色对照（底色与渐变色严格区分）",
+                    subtitle = "外层底色与内层渐变色选用互补/异色相；J1~J9、J11 理论三端一致，J10 为已知边界对照。",
+                ) {
+                    ctx.gradientSample(this, "J1. 亮黄底: T(0) → BLUE(1)（互补色）", ctx.bgYellow, Direction.TO_RIGHT,
+                        arrayOf(ColorStop(ctx.tBlack, 0f), ColorStop(Color.BLUE, 1f)), 36f)
+                    ctx.gradientSample(this, "J2. 亮黄底: TW(0) → BLUE(1)（J1 对照）", ctx.bgYellow, Direction.TO_RIGHT,
+                        arrayOf(ColorStop(ctx.tWhite, 0f), ColorStop(Color.BLUE, 1f)), 36f)
+                    ctx.gradientSample(this, "J3. 青底: T(0) → RED(1)（互补色）", ctx.bgCyan, Direction.TO_RIGHT,
+                        arrayOf(ColorStop(ctx.tBlack, 0f), ColorStop(Color.RED, 1f)), 36f)
+                    ctx.gradientSample(this, "J4. 青底: TR(0) → RED(1)（J3 对照）", ctx.bgCyan, Direction.TO_RIGHT,
+                        arrayOf(ColorStop(ctx.tRed, 0f), ColorStop(Color.RED, 1f)), 36f)
+                    ctx.gradientSample(this, "J5. 品红底: T(0) → GREEN(1)（互补色）", ctx.bgMagenta, Direction.TO_RIGHT,
+                        arrayOf(ColorStop(ctx.tBlack, 0f), ColorStop(Color.GREEN, 1f)), 36f)
+                    ctx.gradientSample(this, "J6. 亮绿底: RED(0) → T(.5) → BLUE(1)（中点应纯透绿底）", ctx.bgGreen, Direction.TO_RIGHT,
+                        arrayOf(ColorStop(Color.RED, 0f), ColorStop(ctx.tBlack, 0.5f), ColorStop(Color.BLUE, 1f)), 38f)
+                    ctx.gradientSample(this, "J7. 青底: RED(0) → T(.5) → RED(1)（中点应纯透青底）", ctx.bgCyan, Direction.TO_RIGHT,
+                        arrayOf(ColorStop(Color.RED, 0f), ColorStop(ctx.tBlack, 0.5f), ColorStop(Color.RED, 1f)), 36f)
+                    ctx.gradientSample(this, "J8. 橙底: T(0)→BLUE(.33)→T(.66)→WHITE(1)（多段异色底）", bgOrange, Direction.TO_RIGHT,
+                        arrayOf(
+                            ColorStop(ctx.tBlack, 0f),
+                            ColorStop(Color.BLUE, 0.33f),
+                            ColorStop(ctx.tBlack, 0.66f),
+                            ColorStop(Color.WHITE, 1f),
+                        ), 38f)
+                    ctx.gradientSample(this, "J9. 品红底: T(0) → TW(1)（全透明，应纯品红）", ctx.bgMagenta, Direction.TO_RIGHT,
+                        arrayOf(ColorStop(ctx.tBlack, 0f), ColorStop(ctx.tWhite, 1f)), 32f)
+                    ctx.gradientSample(this, "J10. 亮黄底: 20%黑(0x33000000) → BLUE(1)（已知边界对照）", ctx.bgYellow, Direction.TO_RIGHT,
+                        arrayOf(ColorStop(Color(0x33000000L), 0f), ColorStop(Color.BLUE, 1f)), 36f)
+                    ctx.gradientSample(this, "J11. 亮绿底: 50%RED(0) → 50%BLUE(1)（等α，理论一致）", ctx.bgGreen, Direction.TO_RIGHT,
+                        arrayOf(ColorStop(Color(0x80FF0000L), 0f), ColorStop(Color(0x800000FFL), 1f)), 36f)
+                }
+
                 View { attr { height(28f) } }
             }
         }

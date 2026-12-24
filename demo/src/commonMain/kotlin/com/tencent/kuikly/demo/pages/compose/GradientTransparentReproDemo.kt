@@ -410,6 +410,42 @@ private fun GradientTransparentReproContent() {
         }
 
         item {
+            val bgOrange = Color(0xFFFF6D00)
+            SectionCard(
+                title = "J. 强对比底色对照（底色与渐变色严格区分）",
+                subtitle = "外层底色与内层渐变色选用互补/异色相；J1~J9、J11 理论三端一致，J10 为已知边界对照。",
+            ) {
+                GradientSample("J1. 亮黄底: T(0) → Blue(1)（互补色）", BgYellow,
+                    Brush.horizontalGradient(listOf(TBlack, Color.Blue)), 36.dp)
+                GradientSample("J2. 亮黄底: TW(0) → Blue(1)（J1 对照）", BgYellow,
+                    Brush.horizontalGradient(listOf(TWhite, Color.Blue)), 36.dp)
+                GradientSample("J3. 青底: T(0) → Red(1)（互补色）", BgCyan,
+                    Brush.horizontalGradient(listOf(TBlack, Color.Red)), 36.dp)
+                GradientSample("J4. 青底: TR(0) → Red(1)（J3 对照）", BgCyan,
+                    Brush.horizontalGradient(listOf(TRed, Color.Red)), 36.dp)
+                GradientSample("J5. 品红底: T(0) → Green(1)（互补色）", BgMagenta,
+                    Brush.horizontalGradient(listOf(TBlack, Color.Green)), 36.dp)
+                GradientSample("J6. 亮绿底: Red(0) → T(.5) → Blue(1)（中点应纯透绿底）", BgGreen,
+                    Brush.horizontalGradient(0f to Color.Red, 0.5f to TBlack, 1f to Color.Blue), 38.dp)
+                GradientSample("J7. 青底: Red(0) → T(.5) → Red(1)（中点应纯透青底）", BgCyan,
+                    Brush.horizontalGradient(0f to Color.Red, 0.5f to TBlack, 1f to Color.Red), 36.dp)
+                GradientSample("J8. 橙底: T(0)→Blue(.33)→T(.66)→White(1)（多段异色底）", bgOrange,
+                    Brush.horizontalGradient(
+                        0f to TBlack,
+                        0.33f to Color.Blue,
+                        0.66f to TBlack,
+                        1f to Color.White,
+                    ), 38.dp)
+                GradientSample("J9. 品红底: T(0) → TW(1)（全透明，应纯品红）", BgMagenta,
+                    Brush.horizontalGradient(listOf(TBlack, TWhite)), 32.dp)
+                GradientSample("J10. 亮黄底: 20%黑(0x33000000) → Blue(1)（已知边界对照）", BgYellow,
+                    Brush.horizontalGradient(listOf(Color(0x33000000), Color.Blue)), 36.dp)
+                GradientSample("J11. 亮绿底: 50%Red(0) → 50%Blue(1)（等α，理论一致）", BgGreen,
+                    Brush.horizontalGradient(listOf(Color(0x80FF0000), Color(0x800000FF))), 36.dp)
+            }
+        }
+
+        item {
             Spacer(modifier = Modifier.height(24.dp))
         }
     }

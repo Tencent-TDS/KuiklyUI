@@ -274,6 +274,9 @@ internal class KRTextSelector(
     private var dragFixedY: Float = Float.NaN
     private var dragMovableX: Float = Float.NaN
     private var dragMovableY: Float = Float.NaN
+    private var dragFixedView: WeakReference<KRRichTextView>? = null
+    private var dragFixedLocalX = Float.NaN
+    private var dragFixedLocalY = Float.NaN
 
     // magnifier support
     private var minLineHeightForMagnifier: Float = 0f
@@ -299,17 +302,20 @@ internal class KRTextSelector(
             dragMovableX = cursorStartX
             dragMovableY = cursorStartY
             cursorStartView.hide()
+            bindDragAnchor(cursorEndRef, cursorEndX, cursorEndY)
         } else {
             dragFixedX = cursorStartX
             dragFixedY = cursorStartY
             dragMovableX = cursorEndX
             dragMovableY = cursorEndY
             cursorEndView.hide()
+            bindDragAnchor(cursorStartRef, cursorStartX, cursorStartY)
         }
     }
 
     fun handleTouchMove(deltaX: Float, deltaY: Float) {
         assert(dragging)
+        refreshDragFixedPosition()
         val x1 = dragFixedX
         val y1 = dragFixedY
         val x2 = dragMovableX + deltaX
@@ -352,10 +358,45 @@ internal class KRTextSelector(
         dragFixedY = Float.NaN
         dragMovableX = Float.NaN
         dragMovableY = Float.NaN
+        invalidateDragAnchor()
         magnifierAnimator?.dismiss()
         if (active) {
             notifySelectEnd()
         }
+    }
+
+    /** Stores the fixed endpoint in coordinates local to its text view. */
+    private fun bindDragAnchor(
+        viewRef: WeakReference<KRRichTextView>?,
+        containerX: Float,
+        containerY: Float
+    ) {
+        val textView = viewRef?.get()
+        if (textView == null) {
+            invalidateDragAnchor()
+            return
+        }
+        val (offsetX, offsetY) = textView.relativeTo(view)
+        dragFixedView = viewRef
+        dragFixedLocalX = containerX - offsetX
+        dragFixedLocalY = containerY - offsetY
+    }
+
+    private fun invalidateDragAnchor() {
+        dragFixedView = null
+        dragFixedLocalX = Float.NaN
+        dragFixedLocalY = Float.NaN
+    }
+
+    private fun refreshDragFixedPosition() {
+        val textView = dragFixedView?.get() ?: return
+        if (!textView.isAttachedToWindow) {
+            invalidateDragAnchor()
+            return
+        }
+        val (offsetX, offsetY) = textView.relativeTo(view)
+        dragFixedX = dragFixedLocalX + offsetX
+        dragFixedY = dragFixedLocalY + offsetY
     }
 
     /** @return true if back press was consumed */
@@ -830,6 +871,7 @@ internal class KRTextSelector(
 
     fun clearSelection() {
         logInfo { "clearSelection active=$active" }
+        invalidateDragAnchor()
         if (active) {
             cursorStartX = Float.NaN
             cursorStartTop = Float.NaN
@@ -924,6 +966,9 @@ internal class KRTextSelector(
                 cursorEndTop = pt + offsetY
                 cursorEndBottom = pb + offsetY
             }
+            if (dragging) {
+                refreshDragFixedPosition()
+            }
         }
     }
 
@@ -949,6 +994,7 @@ internal class KRTextSelector(
     /** During drag, cursors may swap roles based on position */
     private fun draggingCursorStart(): Boolean {
         if (dragging) {
+            refreshDragFixedPosition()
             // end cursor at fixed position or even above (means trimmed for line end)
             return dragFixedY > cursorEndY ||
                     (dragFixedY == cursorEndY && dragFixedX == cursorEndX)
@@ -958,6 +1004,7 @@ internal class KRTextSelector(
 
     private fun draggingCursorEnd(): Boolean {
         if (dragging) {
+            refreshDragFixedPosition()
             // start cursor at fixed position or even below (means trimmed for line start)
             return dragFixedY < cursorStartY ||
                     (dragFixedY == cursorStartY && dragFixedX == cursorStartX)

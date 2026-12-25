@@ -34,6 +34,7 @@ static const CGFloat kMagnifierShadowOpacity = 0.25;
 
 /// Cached opaque background color resolved from viewToMagnify and its ancestors.
 @property (nonatomic, strong, nullable) UIColor *resolvedBackgroundColor;
+@property (nonatomic, assign) NSInteger resolvedUserInterfaceStyle;
 
 @end
 
@@ -73,11 +74,26 @@ static const CGFloat kMagnifierShadowOpacity = 0.25;
     return self;
 }
 
+- (NSInteger)currentUserInterfaceStyleForView:(nullable UIView *)view {
+#if TARGET_OS_OSX
+    return 0;
+#else
+    if (@available(iOS 12.0, *)) {
+        return (NSInteger)(view ? view.traitCollection.userInterfaceStyle : self.traitCollection.userInterfaceStyle);
+    }
+    return 0;
+#endif
+}
+
 - (void)setViewToMagnify:(UIView *)viewToMagnify {
 #if !TARGET_OS_OSX
-    BOOL needsResolve = (_viewToMagnify != viewToMagnify || !self.resolvedBackgroundColor);
+    NSInteger currentStyle = [self currentUserInterfaceStyleForView:viewToMagnify];
+    BOOL needsResolve = (_viewToMagnify != viewToMagnify ||
+                         !self.resolvedBackgroundColor ||
+                         self.resolvedUserInterfaceStyle != currentStyle);
     _viewToMagnify = viewToMagnify;
     if (needsResolve) {
+        self.resolvedUserInterfaceStyle = currentStyle;
         self.resolvedBackgroundColor = [self resolvedOpaqueBackgroundColor];
         self.contentImageView.backgroundColor = self.resolvedBackgroundColor;
         self.contentImageView.opaque = YES;
@@ -165,7 +181,14 @@ static const CGFloat kMagnifierShadowOpacity = 0.25;
 #else
     if (!self.viewToMagnify || !self.superview) return;
 
-    UIColor *resolvedBg = self.resolvedBackgroundColor ?: [self resolvedOpaqueBackgroundColor];
+    NSInteger currentStyle = [self currentUserInterfaceStyleForView:self.viewToMagnify];
+    if (!self.resolvedBackgroundColor || self.resolvedUserInterfaceStyle != currentStyle) {
+        self.resolvedUserInterfaceStyle = currentStyle;
+        self.resolvedBackgroundColor = [self resolvedOpaqueBackgroundColor];
+        self.contentImageView.backgroundColor = self.resolvedBackgroundColor;
+        self.contentImageView.opaque = YES;
+    }
+    UIColor *resolvedBg = self.resolvedBackgroundColor;
 
     UIGraphicsImageRendererFormat *format = [[UIGraphicsImageRendererFormat alloc] init];
     format.scale = [UIScreen mainScreen].scale;

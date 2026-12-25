@@ -558,6 +558,14 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
         }
     }
 
+    override fun onChildAttachedToWindow(child: View) {
+        super.onChildAttachedToWindow(child)
+        // setupAdapter 延迟挂载 contentView，挂载时补调 onAddToParent（内部按 lazyClipChildren 与 parent.clipChildren 短路幂等）
+        if (child is KRRecyclerContentView) {
+            child.onAddToParent(this)
+        }
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
 

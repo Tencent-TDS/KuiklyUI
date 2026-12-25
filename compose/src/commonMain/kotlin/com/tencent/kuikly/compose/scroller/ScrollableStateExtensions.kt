@@ -107,8 +107,12 @@ internal fun ScrollableState.isAtTop(): Boolean = when(this) {
         firstVisibleItemIndex <= pullToRefreshOffset && firstVisibleItemScrollOffset == 0
     }
     is LazyStaggeredGridState -> {
-        val pullToRefreshOffset = if (kuiklyInfo.hasPullToRefresh) 1 else 0
-        firstVisibleItemIndex <= pullToRefreshOffset && firstVisibleItemScrollOffset == 0
+        if (kuiklyInfo.hasPullToRefresh && kuiklyInfo.pullToRefreshTopInsetPx > 0) {
+            firstVisibleItemIndex == 0
+        } else {
+            val pullToRefreshOffset = if (kuiklyInfo.hasPullToRefresh) 1 else 0
+            firstVisibleItemIndex <= pullToRefreshOffset && firstVisibleItemScrollOffset == 0
+        }
     }
     is ScrollState -> value == 0
     else -> false

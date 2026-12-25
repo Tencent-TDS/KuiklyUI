@@ -26,12 +26,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import com.tencent.kuikly.compose.foundation.gestures.ScrollableState
 import com.tencent.kuikly.compose.foundation.layout.Box
 import com.tencent.kuikly.compose.foundation.layout.fillMaxWidth
 import com.tencent.kuikly.compose.foundation.layout.height
 import com.tencent.kuikly.compose.foundation.layout.padding
 import com.tencent.kuikly.compose.foundation.lazy.LazyListScope
 import com.tencent.kuikly.compose.foundation.lazy.LazyListState
+import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
+import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import com.tencent.kuikly.compose.scroller.isAtTop
 import com.tencent.kuikly.compose.scroller.kuiklyInfo
 import com.tencent.kuikly.compose.ui.Alignment
@@ -210,14 +214,58 @@ fun LazyListScope.pullToRefreshItem(
 }
 
 /**
+ * Add pull-to-refresh capability to [LazyVerticalStaggeredGrid].
+ * Must be placed as the first item in [LazyVerticalStaggeredGrid].
+ *
+ * @param state Pull-to-refresh state
+ * @param onRefresh Callback invoked when refresh is triggered
+ * @param scrollState LazyStaggeredGridState
+ * @param modifier Modifier
+ * @param topInset Extra top inset for overlay header (e.g. collapsing HeaderBar).
+ *   Pass the header's maximum height, not its animated height.
+ * @param refreshThreshold Threshold to trigger refresh
+ * @param content Custom refresh indicator content
+ */
+fun LazyStaggeredGridScope.pullToRefreshItem(
+    state: PullToRefreshState,
+    onRefresh: () -> Unit,
+    scrollState: LazyStaggeredGridState,
+    modifier: Modifier = Modifier,
+    topInset: Dp = 0.dp,
+    refreshThreshold: Dp = 80.dp,
+    content: @Composable (
+        pullProgress: Float,
+        isRefreshing: Boolean,
+        refreshThreshold: Dp
+    ) -> Unit = { progress, refreshing, threshold ->
+        DefaultRefreshIndicator(progress, refreshing, threshold)
+    }
+) {
+    // Mark that the current staggered grid uses PullToRefresh
+    scrollState.kuiklyInfo.hasPullToRefresh = true
+
+    item(key = "pull_to_refresh", span = StaggeredGridItemSpan.FullLine) {
+        PullToRefreshItem(
+            state = state,
+            onRefresh = onRefresh,
+            scrollState = scrollState,
+            modifier = modifier,
+            topInset = topInset,
+            refreshThreshold = refreshThreshold,
+            content = content
+        )
+    }
+}
+
+/**
  * Internal pull-to-refresh component implementation.
- * Use [LazyListScope.pullToRefreshItem] instead for easier usage.
+ * Use [LazyListScope.pullToRefreshItem] or [LazyStaggeredGridScope.pullToRefreshItem] instead for easier usage.
  */
 @Composable
 internal fun PullToRefreshItem(
     state: PullToRefreshState,
     onRefresh: () -> Unit,
-    scrollState: LazyListState,
+    scrollState: ScrollableState,
     modifier: Modifier = Modifier,
     topInset: Dp = 0.dp,
     refreshThreshold: Dp = 80.dp,

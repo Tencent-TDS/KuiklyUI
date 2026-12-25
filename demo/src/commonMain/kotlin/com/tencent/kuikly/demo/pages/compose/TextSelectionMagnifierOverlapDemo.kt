@@ -1,3 +1,18 @@
+/*
+ * Tencent is pleased to support the open source community by making KuiklyUI
+ * available.
+ * Copyright (C) 2026 Tencent. All rights reserved.
+ * Licensed under the License of KuiklyUI;
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * https://github.com/Tencent-TDS/KuiklyUI/blob/main/LICENSE
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.tencent.kuikly.demo.pages.compose
 
 import androidx.compose.runtime.Composable
@@ -33,11 +48,11 @@ import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.draw.clip
 import com.tencent.kuikly.compose.ui.graphics.Color
 import com.tencent.kuikly.compose.ui.input.pointer.pointerInput
+import com.tencent.kuikly.compose.ui.platform.LocalDensity
 import com.tencent.kuikly.compose.ui.text.font.FontWeight
 import com.tencent.kuikly.compose.ui.unit.dp
 import com.tencent.kuikly.compose.ui.unit.sp
 import com.tencent.kuikly.core.annotations.Page
-import com.tencent.kuikly.core.log.KLog
 
 /**
  * 复现 iOS 划词放大镜透出底层文字重叠问题：
@@ -66,13 +81,18 @@ private fun MagnifierOverlapReproContent() {
     val readingSelectionState = rememberSelectionContainerState()
     val bubbleSelectionState = rememberSelectionContainerState()
     val controlSelectionState = rememberSelectionContainerState()
+    val density = LocalDensity.current
+
+    val readingInitialX = with(density) { 56.dp.toPx() }
+    val readingInitialY = with(density) { 28.dp.toPx() }
+    val bubbleInitialX = with(density) { 48.dp.toPx() }
+    val bubbleInitialY = with(density) { 20.dp.toPx() }
 
     var statusText by remember { mutableStateOf("待触发：已自动预选中每日速读文本，直接拖动游标即可触发放大镜") }
 
     // 页面首帧自动创建一处选区，用户一进入即可直接拖动游标复现放大镜重叠
     LaunchedEffect(Unit) {
-        KLog.i("MagnifierDiag", "[Demo] Auto creating initial selection on DailyReading card")
-        readingSelectionState.createSelection(160f, 80f, TextSelectionType.WORD)
+        readingSelectionState.createSelection(readingInitialX, readingInitialY, TextSelectionType.WORD)
     }
 
     Column(
@@ -106,8 +126,7 @@ private fun MagnifierOverlapReproContent() {
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color(0xFF1976D2))
                     .clickable {
-                        KLog.i("MagnifierDiag", "[Demo] Click button: createSelection on DailyReading")
-                        readingSelectionState.createSelection(160f, 80f, TextSelectionType.WORD)
+                        readingSelectionState.createSelection(readingInitialX, readingInitialY, TextSelectionType.WORD)
                         statusText = "每日速读已选中，请拖动左右游标观察放大镜"
                     }
                     .padding(vertical = 10.dp),
@@ -127,8 +146,7 @@ private fun MagnifierOverlapReproContent() {
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color(0xFF00897B))
                     .clickable {
-                        KLog.i("MagnifierDiag", "[Demo] Click button: createSelection on RenaBubble")
-                        bubbleSelectionState.createSelection(140f, 60f, TextSelectionType.WORD)
+                        bubbleSelectionState.createSelection(bubbleInitialX, bubbleInitialY, TextSelectionType.WORD)
                         statusText = "Rena 气泡已选中，请拖动左右游标观察放大镜"
                     }
                     .padding(vertical = 10.dp),
@@ -190,14 +208,12 @@ private fun MagnifierOverlapReproContent() {
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onLongPress = { offset ->
-                                KLog.i("MagnifierDiag", "[Demo] DailyReading longPress at $offset")
                                 readingSelectionState.createSelection(offset.x, offset.y, TextSelectionType.WORD)
                             }
                         )
                     },
                 onSelectStart = { frame ->
                     statusText = "每日速读选区开始: (${frame.x.toInt()}, ${frame.y.toInt()})"
-                    KLog.i("MagnifierDiag", "[Demo] DailyReading onSelectStart: $frame")
                 },
                 onSelectChange = { frame ->
                     statusText = "每日速读选区变化中，请观察放大镜内是否重影"
@@ -251,7 +267,6 @@ private fun MagnifierOverlapReproContent() {
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onLongPress = { offset ->
-                                KLog.i("MagnifierDiag", "[Demo] RenaBubble longPress at $offset")
                                 bubbleSelectionState.createSelection(offset.x, offset.y, TextSelectionType.WORD)
                             }
                         )
@@ -288,7 +303,6 @@ private fun MagnifierOverlapReproContent() {
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onLongPress = { offset ->
-                            KLog.i("MagnifierDiag", "[Demo] ControlGroup longPress at $offset")
                             controlSelectionState.createSelection(offset.x, offset.y, TextSelectionType.WORD)
                         }
                     )

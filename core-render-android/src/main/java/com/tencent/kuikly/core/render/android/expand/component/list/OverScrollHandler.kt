@@ -24,9 +24,11 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
+import androidx.recyclerview.widget.RecyclerView
 import com.tencent.kuikly.core.render.android.css.ktx.toPxF
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
 /**
  * List边缘滚动回弹效果处理类
@@ -88,8 +90,36 @@ internal class OverScrollHandler(
     private val maxFlingVelocity = ViewConfiguration.get(recyclerView.context).scaledMaximumFlingVelocity
     private var velocityTracker =  VelocityTracker.obtain()
     private var scrollPointerId = -1
+    private var bounceAnimator: ValueAnimator? = null
+    private var scrolledIntoList = false
+    private var pendingScrollEndOnBounceFinish = false
+    private var disposed = false
+
+    fun cancelBounceAnimator(resetState: Boolean = false, resetTranslation: Boolean = false) {
+        val animator = bounceAnimator ?: return
+        bounceAnimator = null
+        animator.removeAllUpdateListeners()
+        animator.removeAllListeners()
+        animator.cancel()
+        if (resetState) {
+            hadBeginDrag = false
+            overScrolling = false
+            pendingScrollEndOnBounceFinish = false
+            if (resetTranslation && (getTranslation() != 0f || accumulatedTranslationX != 0f || accumulatedTranslationY != 0f)) {
+                applyTranslation(0f)
+                fireOverScrollAnimationCallback(0f)
+            } else {
+                overScrollX = contentView.translationX
+                overScrollY = contentView.translationY
+            }
+            tryFireContentInsertFinish()
+        }
+    }
 
     fun onTouchEvent(event: MotionEvent): Boolean {
+        if (disposed) {
+            return false
+        }
         val isAtEdge = isInStart() || isInEnd()
         
         // 非边缘且未在拖拽状态时，fast fail
@@ -109,7 +139,7 @@ internal class OverScrollHandler(
             MotionEvent.ACTION_POINTER_UP -> processPointerUpEVent(activeIndex, event)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 downing = false
-                processBounceBack()
+                processBounceBack(event)
             }
             else -> false
         }
@@ -117,7 +147,10 @@ internal class OverScrollHandler(
 
     /** Reset transient state for Compose DSL reuse. */
     fun prepareForComposeReuse() {
+        cancelBounceAnimator()
         dragging = false
+        scrolledIntoList = false
+        pendingScrollEndOnBounceFinish = false
         downing = false
         hadBeginDrag = false
         overScrolling = false
@@ -126,6 +159,13 @@ internal class OverScrollHandler(
         accumulatedTranslationX = 0f
         accumulatedTranslationY = 0f
         contentInsetWhenEndDrag = null
+    }
+
+    fun dispose() {
+        if (disposed) return
+        disposed = true
+        prepareForComposeReuse()
+        velocityTracker.recycle()
     }
 
     /**
@@ -142,8 +182,11 @@ internal class OverScrollHandler(
 
     private fun processDownEvent(activeIndex: Int, event: MotionEvent): Boolean {
         downing = true
+        scrolledIntoList = false
+        scrollPointerId = event.getPointerId(activeIndex)
         updatePointerData(activeIndex, event)
         if (forceOverScroll) {
+            cancelBounceAnimator()
             dragging = true
             fireBeginOverScrollCallback()
         }
@@ -179,16 +222,55 @@ internal class OverScrollHandler(
             return false
         }
 
-        val currentTranslation = getTranslation()
-        val offset = getOverScrollOffset(event)
-        if (offset == 0f) {
+        val rawOffset = getRawDelta(event)
+        if (rawOffset == 0f) {
             velocityTracker.clear()
             return dragging
         }
 
+        val effectiveOffset = if (!dragging && abs(rawOffset) > touchSlop) {
+            rawOffset - touchSlop * rawOffset.sign
+        } else {
+            rawOffset
+        }
+
+        if (scrolledIntoList) {
+            cancelBounceAnimator()
+            scrollIntoList(effectiveOffset)
+            velocityTracker.addMovement(event)
+            return true
+        }
+
+        val currentTranslation = getAccumulatedTranslation()
+        val returning = currentTranslation * effectiveOffset < 0f
         var processEvent = false
-        if (needTranslate(offset, currentTranslation)) {
-            setTranslation(offset)
+        if (returning) {
+            cancelBounceAnimator()
+            dragging = true
+            processEvent = true
+            if (!forceOverScroll && !hadBeginDrag) {
+                fireBeginOverScrollCallback()
+            }
+            if (abs(currentTranslation) > abs(effectiveOffset)) {
+                applyTranslation(currentTranslation + effectiveOffset)
+                fireOverScrollCallback(contentView.translationX, contentView.translationY)
+            } else {
+                val remainRaw = currentTranslation + effectiveOffset
+                applyTranslation(0f)
+                fireOverScrollCallback(contentView.translationX, contentView.translationY)
+                if (remainRaw != 0f) {
+                    if (canScrollList(remainRaw)) {
+                        scrolledIntoList = true
+                        scrollIntoList(remainRaw)
+                    } else if (needTranslate(remainRaw, 0f)) {
+                        applyTranslation(getNewOffset(0f, remainRaw))
+                        fireOverScrollCallback(contentView.translationX, contentView.translationY)
+                    }
+                }
+            }
+        } else if (needTranslate(effectiveOffset, currentTranslation)) {
+            cancelBounceAnimator()
+            applyTranslation(currentTranslation + getNewOffset(currentTranslation, effectiveOffset))
             dragging = true
             processEvent = true
             if (!forceOverScroll && !hadBeginDrag) {
@@ -198,6 +280,8 @@ internal class OverScrollHandler(
         }
         if (processEvent) {
             velocityTracker.addMovement(event)
+        } else if (!overScrolling && !forceOverScroll) {
+            dragging = false
         }
         return processEvent
     }
@@ -233,9 +317,20 @@ internal class OverScrollHandler(
         return false
     }
 
-    internal fun processBounceBack(): Boolean {
+    internal fun processBounceBack(event: MotionEvent? = null): Boolean {
+        if (disposed) {
+            return false
+        }
+        val wasScrolledIntoList = scrolledIntoList
+        val handledOverScroll = wasScrolledIntoList || hadBeginDrag || overScrolling
+        scrolledIntoList = false
         pointerDataMap.clear()
         dragging = false
+        if (!handledOverScroll) {
+            velocityTracker.clear()
+            return false
+        }
+        val wasRecyclerDragging = recyclerView.scrollState == RecyclerView.SCROLL_STATE_DRAGGING
         overScrollX = contentView.translationX
         overScrollY = contentView.translationY
         velocityTracker.computeCurrentVelocity(1000, maxFlingVelocity.toFloat())
@@ -249,9 +344,24 @@ internal class OverScrollHandler(
             isInStart(),
             dragging
         )
-        startBounceBack()
+        if (event != null) {
+            // 静默清理 RecyclerView 内部触摸状态（VelocityTracker / TYPE_TOUCH nested scroll / DRAGGING），
+            // 避免透传 ACTION_UP 给 super.onTouchEvent 触发幽灵 fling、掐死跨零 fling 或重发 dragEnd。
+            recyclerView.resetRecyclerTouchStateQuietly(event)
+        }
+        if (wasScrolledIntoList && getTranslation() == 0f && !isInStart() && !isInEnd()) {
+            val startedFling = recyclerView.fling(velocityX.toInt(), velocityY.toInt())
+            hadBeginDrag = false
+            overScrolling = false
+            if (!startedFling || recyclerView.scrollState == RecyclerView.SCROLL_STATE_IDLE) {
+                recyclerView.fireEndScrollEvent()
+            }
+        } else {
+            pendingScrollEndOnBounceFinish = wasRecyclerDragging
+            startBounceBack()
+        }
         velocityTracker.clear()
-        return false
+        return event != null
     }
 
     private fun resetState() {
@@ -261,27 +371,43 @@ internal class OverScrollHandler(
     }
 
     private fun startBounceBack(contentInset: KRRecyclerContentViewContentInset? = null) {
+        cancelBounceAnimator()
         val finalOffset = getFinalOffset(contentInset)
         val startOffset = getTranslation().roundToInt().toFloat()
+        if (startOffset == finalOffset) {
+            applyTranslation(finalOffset)
+            hadBeginDrag = false
+            overScrolling = false
+            fireOverScrollAnimationCallback(finalOffset)
+            tryFireContentInsertFinish()
+            if (pendingScrollEndOnBounceFinish) {
+                pendingScrollEndOnBounceFinish = false
+                recyclerView.fireEndScrollEvent()
+            }
+            return
+        }
         val animator = ValueAnimator.ofFloat(startOffset, finalOffset)
+        bounceAnimator = animator
         animator.interpolator = DecelerateInterpolator()
         animator.duration = BOUND_BACK_DURATION
+        var lastPixel = Float.NaN
         animator.addListener(object : AnimatorListenerAdapter() {
-            override fun onAnimationCancel(animation: Animator) {
-                hadBeginDrag = false
-                overScrolling = false
-                fireOverScrollAnimationCallback(finalOffset)
-                tryFireContentInsertFinish()
-            }
-
             override fun onAnimationEnd(animation: Animator) {
                 super.onAnimationEnd(animation)
+                if (bounceAnimator !== animation) return
+                bounceAnimator = null
                 hadBeginDrag = false
                 overScrolling = false
-                fireOverScrollAnimationCallback(finalOffset)
+                if (lastPixel != finalOffset) {
+                    lastPixel = finalOffset
+                    fireOverScrollAnimationCallback(finalOffset)
+                }
                 tryFireContentInsertFinish()
+                if (pendingScrollEndOnBounceFinish) {
+                    pendingScrollEndOnBounceFinish = false
+                    recyclerView.fireEndScrollEvent()
+                }
             }
-
         })
         animator.addUpdateListener {
             val rawValue = it.animatedValue as Float
@@ -293,7 +419,10 @@ internal class OverScrollHandler(
                 contentView.translationX = pixelAlignedValue
                 accumulatedTranslationX = rawValue
             }
-            fireOverScrollAnimationCallback(pixelAlignedValue)
+            if (pixelAlignedValue != lastPixel) {
+                lastPixel = pixelAlignedValue
+                fireOverScrollAnimationCallback(pixelAlignedValue)
+            }
         }
         animator.start()
     }
@@ -322,30 +451,32 @@ internal class OverScrollHandler(
         // 程序化设置 inset/offset 没有松手边缘，保留原固定 top/left 目标。
         if (viewContentInset != null) return startOffset.roundToInt().toFloat()
 
-        // 与 iOS scrollViewDidEndDragging 一致：仅松手回落按边缘选择 inset。
-        // 短列表两端同时命中时，用当前 overscroll 方向区分起始/结束边；非边缘中间态归 0。
+        // 超过或停在 inset 处时保持 inset；从 inset 轻微往回滑到 (0, startTarget) / (endTarget, 0) 内时松手回到 0。
+        val current = getTranslation()
         val inStart = isInStart()
         val inEnd = isInEnd()
-        val endOffset = if (isVertical) -contentInset.bottom else -contentInset.right
-        val rawOffset = when {
-            inStart && inEnd -> if (getTranslation() >= 0f) startOffset else endOffset
-            inStart -> startOffset
-            inEnd -> endOffset
+        val startTarget = startOffset.roundToInt().toFloat()
+        val endTarget = (if (isVertical) -contentInset.bottom else -contentInset.right).roundToInt().toFloat()
+        return when {
+            inStart && inEnd -> when {
+                startTarget > 0f && current >= startTarget -> startTarget
+                endTarget < 0f && current <= endTarget -> endTarget
+                else -> 0f
+            }
+            inStart -> if (startTarget > 0f && current >= startTarget) startTarget else 0f
+            inEnd -> if (endTarget < 0f && current <= endTarget) endTarget else 0f
             else -> 0f
         }
-        return rawOffset.roundToInt().toFloat()
     }
 
     private fun setFinalTranslation(viewContentInset: KRRecyclerContentViewContentInset) {
+        cancelBounceAnimator()
         // getFinalOffset() 已保证返回像素对齐的 vp 值，无需再次 roundToInt
         val pixelAlignedOffset = getFinalOffset(viewContentInset)
-        if (isVertical) {
-            contentView.translationY = pixelAlignedOffset
-            accumulatedTranslationY = pixelAlignedOffset
-        } else {
-            contentView.translationX = pixelAlignedOffset
-            accumulatedTranslationX = pixelAlignedOffset
-        }
+        applyTranslation(pixelAlignedOffset)
+        hadBeginDrag = false
+        overScrolling = false
+        pendingScrollEndOnBounceFinish = false
         fireOverScrollAnimationCallback(pixelAlignedOffset)
     }
 
@@ -353,12 +484,14 @@ internal class OverScrollHandler(
         overScrolling = true
         overScrollX = contentView.translationX
         overScrollY = contentView.translationY
-        overScrollEventCallback.onBeginDragOverScroll(
-            overScrollX,
-            overScrollY,
-            isInStart(),
-            dragging
-        )
+        if (forceOverScroll || recyclerView.scrollState != RecyclerView.SCROLL_STATE_DRAGGING) {
+            overScrollEventCallback.onBeginDragOverScroll(
+                overScrollX,
+                overScrollY,
+                isInStart(),
+                dragging
+            )
+        }
         hadBeginDrag = true
     }
 
@@ -384,7 +517,36 @@ internal class OverScrollHandler(
         }
     }
 
-    private fun getOverScrollOffset(event: MotionEvent): Float {
+    private fun canScrollList(rawOffset: Float): Boolean {
+        val direction = if (rawOffset < 0f) DIRECTION_SCROLL_DOWN else DIRECTION_SCROLL_UP
+        return if (isVertical) {
+            recyclerView.canScrollContentVertically(direction)
+        } else {
+            recyclerView.canScrollContentHorizontally(direction)
+        }
+    }
+
+    private fun scrollIntoList(rawOffset: Float) {
+        val beforePos = if (isVertical) -contentView.top else -contentView.left
+        val desiredScroll = -rawOffset.roundToInt()
+        if (desiredScroll != 0) {
+            if (isVertical) {
+                recyclerView.scrollBy(0, desiredScroll)
+            } else {
+                recyclerView.scrollBy(desiredScroll, 0)
+            }
+        }
+        val afterPos = if (isVertical) -contentView.top else -contentView.left
+        val unconsumedScroll = desiredScroll - (afterPos - beforePos)
+        val remainRaw = -unconsumedScroll.toFloat()
+        if (remainRaw != 0f && needTranslate(remainRaw, 0f)) {
+            scrolledIntoList = false
+            applyTranslation(getNewOffset(0f, remainRaw))
+            fireOverScrollCallback(contentView.translationX, contentView.translationY)
+        }
+    }
+
+    private fun getRawDelta(event: MotionEvent): Float {
         var offset = 0f
         for (i in 0 until event.pointerCount) {
             val pointerData = pointerDataMap.get(event.getPointerId(i)) ?: continue
@@ -393,11 +555,7 @@ internal class OverScrollHandler(
             offset += deltaOffset
             pointerData.offset = currentOffset
         }
-        return if (abs(offset) <= touchSlop && !dragging) {
-            0f
-        } else {
-            getNewOffset(getTranslation(), offset)
-        }
+        return offset
     }
 
     /**
@@ -414,27 +572,34 @@ internal class OverScrollHandler(
         }
     }
 
-    private fun setTranslation(offset: Float) {
-        // 在浮点真值源上累加亚像素位移，避免慢速触摸被 roundToInt 吞掉；
-        // 仅在写入 translationX/Y 时做像素对齐。
-        if (isVertical) {
-            // 若外部直接改过 translationY（如动画结束），先同步真值源，避免漂移。
-            if (accumulatedTranslationY != contentView.translationY &&
-                accumulatedTranslationY.roundToInt().toFloat() != contentView.translationY
-            ) {
-                accumulatedTranslationY = contentView.translationY
+    private fun getAccumulatedTranslation(): Float {
+        val actual = getTranslation()
+        return if (isVertical) {
+            if (accumulatedTranslationY.roundToInt().toFloat() != actual) {
+                accumulatedTranslationY = actual
             }
-            accumulatedTranslationY += offset
-            contentView.translationY = accumulatedTranslationY.roundToInt().toFloat()
+            accumulatedTranslationY
         } else {
-            if (accumulatedTranslationX != contentView.translationX &&
-                accumulatedTranslationX.roundToInt().toFloat() != contentView.translationX
-            ) {
-                accumulatedTranslationX = contentView.translationX
+            if (accumulatedTranslationX.roundToInt().toFloat() != actual) {
+                accumulatedTranslationX = actual
             }
-            accumulatedTranslationX += offset
-            contentView.translationX = accumulatedTranslationX.roundToInt().toFloat()
+            accumulatedTranslationX
         }
+    }
+
+    private fun applyTranslation(value: Float) {
+        val pixel = value.roundToInt().toFloat()
+        if (isVertical) {
+            accumulatedTranslationY = value
+            contentView.translationY = pixel
+        } else {
+            accumulatedTranslationX = value
+            contentView.translationX = pixel
+        }
+    }
+
+    private fun setTranslation(offset: Float) {
+        applyTranslation(getAccumulatedTranslation() + offset)
     }
 
     private fun updatePointerData(activeIndex: Int, motionEvent: MotionEvent) {
@@ -458,6 +623,7 @@ internal class OverScrollHandler(
     }
 
     internal fun setTranslationByNestScrollTouch(parentDy: Float) {
+        cancelBounceAnimator()
         val newOffset = getNewOffset(getTranslation(), parentDy)
         setTranslation(-newOffset)
         if (!overScrolling) {

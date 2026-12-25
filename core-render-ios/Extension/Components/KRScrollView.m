@@ -86,6 +86,8 @@ typedef NS_ENUM(NSUInteger, KRSetContentOffsetAnimation) {
      * 否则「inset 撑大 → UIScrollView 允许更负 offset → 再撑大」形成正反馈累积。
      */
     UIEdgeInsets _baseContentInset;
+    /** 是否挂载了下拉刷新组件（RefreshView / PullToRefresh），用于限定 leading inset 吸附语义 */
+    BOOL _hasPullToRefresh;
     /* wrapper self view*/
     __weak KRWrapperView *_wrapperView;
     /* 一对多代理转发 */
@@ -148,6 +150,8 @@ KUIKLY_NESTEDSCROLL_PROTOCOL_PROPERTY_IMP
         [self css_abortContentOffsetAnimate];
     } else if ([method isEqualToString:@"prepareForComposeReuse"]) {
         [self css_prepareForComposeReuse];
+    } else if ([method isEqualToString:@"setHasPullToRefresh"]) {
+        _hasPullToRefresh = [params isEqualToString:@"1"];
     }
 }
 
@@ -183,6 +187,7 @@ KUIKLY_NESTEDSCROLL_PROTOCOL_PROPERTY_IMP
     }
     _contentInsetWhenEndDrag = UIEdgeInsetsZero;
     _baseContentInset = UIEdgeInsetsZero;
+    _hasPullToRefresh = NO;
     // Reset nested scroll transient state.
     [self.nestedScrollCoordinator prepareForComposeReuse];
     self.shouldHaveActiveInner = NO;
@@ -423,6 +428,22 @@ KUIKLY_NESTEDSCROLL_PROTOCOL_PROPERTY_IMP
                             strongSelf->_css_scrollEnd([strongSelf p_generateEventBaseParams]);
                         }
                     }];
+        }
+    }
+
+    // 仅在挂载下拉刷新组件（_hasPullToRefresh）且为竖向列表时，轻微上滑松手落在 (-topInset, 0) 内才吸附回列表首项 0，
+    // 避免影响静态 contentInset（如导航栏留白）和横向列表；原地停留（<= -inset）、快速上滑冲出（>= 0）或列表滚不到 0 时均不受影响。
+    if (_hasPullToRefresh && targetContentOffset && !self.pagingEnabled && ![_ku_coreAnimator isAnimating]) {
+        BOOL isHorizontal = [_css_directionRow boolValue];
+        CGFloat leadingInset = _baseContentInset.top;
+        if (!isHorizontal && leadingInset > 0) {
+            UIEdgeInsets insets = scrollView.contentInset;
+            CGFloat maxPrimary = MAX(-insets.top, scrollView.contentSize.height - scrollView.bounds.size.height + insets.bottom);
+            CGFloat proposedTarget = targetContentOffset->y;
+            static CGFloat const kLeadingInsetSnapEpsilon = 0.5;
+            if (maxPrimary >= 0 && proposedTarget > -leadingInset + kLeadingInsetSnapEpsilon && proposedTarget < -kLeadingInsetSnapEpsilon) {
+                *targetContentOffset = CGPointMake(targetContentOffset->x, 0);
+            }
         }
     }
 

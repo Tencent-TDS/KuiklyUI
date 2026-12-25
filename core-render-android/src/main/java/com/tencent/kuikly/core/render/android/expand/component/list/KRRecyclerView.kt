@@ -560,8 +560,7 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
 
     override fun onChildAttachedToWindow(child: View) {
         super.onChildAttachedToWindow(child)
-        // KRRecyclerContentView 首次 addView 被 setupAdapter 延迟到 Adapter layout 时才真正挂载，
-        // 挂载前子节点（如 RefreshView）标记的 CONTENT_OVER_BOUNDS 尚未向上传播，这里补调 onAddToParent。
+        // setupAdapter 延迟挂载 contentView，挂载时补调 onAddToParent（内部按 lazyClipChildren 与 parent.clipChildren 短路幂等）
         if (child is KRRecyclerContentView) {
             child.onAddToParent(this)
         }

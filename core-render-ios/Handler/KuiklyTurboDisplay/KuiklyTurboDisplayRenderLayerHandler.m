@@ -78,6 +78,9 @@
     BOOL _closeAutoUpdateTurboDisplay;      // 关闭自动更新TurboDisplay, 由业务来主动设置首屏更新时机
     NSString *_extraCacheContent;           // 额外缓存内容（JSON字符串）
     KRTurboDisplayConfig *_config;
+    NSMutableSet<NSNumber *> *_dirtyNodeTags; // 待增量 Diff-DOM 的脏节点 tag
+    NSMutableSet<NSNumber *> *_structuralDirtyNodeTags; // 子节点发生结构变更的父节点 tag
+    BOOL _needInitialCacheWrite; // 首次无缓存进入时，快照树初始化后需保证至少落盘一次
 }
 
 #pragma mark - KuiklyRenderLayerProtocol
@@ -96,6 +99,8 @@
         _realShadowMap = [NSMutableDictionary new];
         _realRootNode = [[KRTurboDisplayNode alloc] initWithTag:KRV_ROOT_VIEW_TAG viewName:ROOT_VIEW_NAME];
         _realNodeMap[KRV_ROOT_VIEW_TAG] = _realRootNode;
+        _dirtyNodeTags = [NSMutableSet new];
+        _structuralDirtyNodeTags = [NSMutableSet new];
         
         // 如果未传入配置，创建默认配置
         _config = turboDisplayConfig ?: [[KRTurboDisplayConfig alloc] init];
@@ -230,7 +235,7 @@
         if (_realNodeMap) {
             KRTurboDisplayNode *node = [[KRTurboDisplayNode alloc] initWithTag:tag viewName:viewName];
             _realNodeMap[tag] = node;
-            [self setNeedUpdateNextTurboDisplayRootNode];
+            [self markDirtyNodeWithTag:tag structural:NO];
             [self addTaskOnNextLoopMainQueueWihTask:^{
                 node.addViewMethodDisable = YES;
             }];
@@ -249,9 +254,11 @@
             if (node) {
                 // 【修复】parentTag 可能为 nil（根节点），需要检查
                 if (node.parentTag) {
-                    KRTurboDisplayNode *parentNode = _realNodeMap[node.parentTag];
+                    NSNumber *parentTag = node.parentTag;
+                    KRTurboDisplayNode *parentNode = _realNodeMap[parentTag];
                     if (parentNode) {
                         [node removeFromParentNode:parentNode];
+                        [self markDirtyNodeWithTag:parentTag structural:YES];
                     }
                 }
                 [_realNodeMap removeObjectForKey:tag];
@@ -274,7 +281,10 @@
             // 【修复】添加 nil 检查，确保节点存在才操作
             if (parentNode && subNode) {
                 [parentNode insertSubNode:subNode index:index];
-                [self setNeedUpdateNextTurboDisplayRootNode];
+                [self markDirtyNodeWithTag:parentTag structural:YES];
+                if (childTag) {
+                    [_dirtyNodeTags addObject:childTag]; // 同步标记新插入子节点本身为脏
+                }
             }
         }
     }
@@ -324,7 +334,10 @@
             // 【修复】添加 nil 检查
             if (node) {
                 [node setPropWithKey:propKey propValue:propValue];
-                [self setNeedUpdateNextTurboDisplayRootNode];
+                [self markDirtyNodeWithTag:tag structural:NO];
+                if ([propKey isEqualToString:KR_SCROLL_INDEX] && node.parentTag) { // scrollIndex 变更影响父容器子序
+                    [self markDirtyNodeWithTag:node.parentTag structural:YES];
+                }
             }
         }
     }
@@ -342,7 +355,7 @@
 
 
 - (void)setShadowWithTag:(NSNumber *)tag shadow:(id<KuiklyRenderShadowProtocol>)shadow {
-    [self setNeedUpdateNextTurboDisplayRootNode];
+    [self markDirtyNodeWithTag:tag structural:NO];
     if (!_lazyRendering) {
         [_renderLayerHandler setShadowWithTag:tag shadow:shadow];
     }
@@ -355,7 +368,7 @@
             // 【修复】添加 nil 检查
             if (node) {
                 [node setFrame:frame];
-                [self setNeedUpdateNextTurboDisplayRootNode];
+                [self markDirtyNodeWithTag:tag structural:NO];
             }
         }
     }
@@ -381,6 +394,7 @@
         // 【修复】添加 nil 检查
         if (node && !node.addViewMethodDisable) {
             [node addViewMethodWithMethod:method params:params callback:callback];
+            [self markDirtyNodeWithTag:tag structural:NO];
         }
     }
     if (!_lazyRendering) {
@@ -451,8 +465,11 @@
         [_uiScheduler addTaskToMainQueueWithTask:^{
             if (weakSelf.realNodeMap) {
                 KRTurboDisplayNode *node = weakSelf.realNodeMap[tag];
-                [node setShadow:viewShadow];
-                node.renderShadow = shadow;
+                if (node) {
+                    [node setShadow:viewShadow];
+                    node.renderShadow = shadow;
+                    [weakSelf markDirtyNodeWithTag:tag structural:NO];
+                }
             }
         }];
     }
@@ -519,13 +536,19 @@
     // 直接调用 DiffPatch，绕过 updateNextTurboDisplayRootNodeIfNeed 的
     // _closeAutoUpdateTurboDisplay 守卫与 _needUpdateNextTurboDisplayRootNode 标志位守卫（手动刷新需无条件 diff）
     if (_nextTurboDisplayRootNode) {
+        // 手动强制刷新保留全量 Diff-DOM 兜底，确保快照树与真实树 100% 对齐
         [KRTurboDisplayDiffPatch onlyUpdateWithTargetNodeTree:_nextTurboDisplayRootNode
                                                  fromNodeTree:_realRootNode
                                                        config:_config];
+        [_dirtyNodeTags removeAllObjects];
+        [_structuralDirtyNodeTags removeAllObjects];
     } else {
         // 兜底：快照树尚未初始化（viewDidLoad 前 diffPatchToRenderLayer 未执行时极早期调用），
         // 无基础状态参照，以当前真实树为快照（保持原手动采集当前 UI 语义）
         _nextTurboDisplayRootNode = [_realRootNode deepCopy];
+        // 快照树全量拷贝自当前真实树，清空历史脏标记
+        [_dirtyNodeTags removeAllObjects];
+        [_structuralDirtyNodeTags removeAllObjects];
     }
 
     // 业务手动强制刷新，与自动刷新相斥，因此默认执行自动刷新关闭
@@ -665,6 +688,12 @@
     // 自动刷新任务注册，开启后续的diff-DOM
     if (_realRootNode && !_nextTurboDisplayRootNode) {
         _nextTurboDisplayRootNode = [_realRootNode deepCopy];
+        if (!_lazyRendering) {
+            _needInitialCacheWrite = YES;
+        }
+        // 快照树刚与真实树对齐，清空此前累计的脏标记
+        [_dirtyNodeTags removeAllObjects];
+        [_structuralDirtyNodeTags removeAllObjects];
         [self setNeedUpdateNextTurboDisplayRootNode];
     }
     
@@ -735,6 +764,17 @@
     }
 }
 
+// 记录脏节点并触发限频更新
+- (void)markDirtyNodeWithTag:(NSNumber *)tag structural:(BOOL)structural {
+    if (tag) {
+        [_dirtyNodeTags addObject:tag];
+        if (structural) {
+            [_structuralDirtyNodeTags addObject:tag];
+        }
+    }
+    [self setNeedUpdateNextTurboDisplayRootNode];
+}
+
 // 标记更新TurboDisplay首屏， 限频(0.5s内最多一次)
 - (void)setNeedUpdateNextTurboDisplayRootNode {
     if (!_needUpdateNextTurboDisplayRootNode) {
@@ -765,6 +805,39 @@
     }
 }
 
+// 消费脏节点集合并对目标快照树执行增量 Diff-DOM
+- (BOOL)applyDirtyDiffDOMToTargetTree:(KRTurboDisplayNode *)targetTree {
+    if (!targetTree || !_realRootNode || _dirtyNodeTags.count == 0) {
+        return NO;
+    }
+    // 拷贝并清空当前批次脏集合，避免 Diff 期间新增标记被误清
+    NSSet<NSNumber *> *dirtyTags = [_dirtyNodeTags copy];
+    NSSet<NSNumber *> *structuralDirtyTags = [_structuralDirtyNodeTags copy];
+    [_dirtyNodeTags removeAllObjects];
+    [_structuralDirtyNodeTags removeAllObjects];
+
+    // 沿真实树父链向上收集脏祖先，供 Diff-DOM 自顶向下剪枝直达脏分支
+    NSMutableSet<NSNumber *> *dirtyAncestorTags = [NSMutableSet setWithCapacity:dirtyTags.count * 4];
+    for (NSNumber *dirtyTag in dirtyTags) {
+        KRTurboDisplayNode *cur = _realNodeMap[dirtyTag];
+        while (cur && cur.parentTag) {
+            NSNumber *pTag = cur.parentTag;
+            if ([dirtyAncestorTags containsObject:pTag]) {
+                break;
+            }
+            [dirtyAncestorTags addObject:pTag];
+            cur = _realNodeMap[pTag];
+        }
+    }
+
+    return [KRTurboDisplayDiffPatch onlyUpdateWithTargetNodeTree:targetTree
+                                                    fromNodeTree:_realRootNode
+                                                          config:_config
+                                                       dirtyTags:dirtyTags
+                                             structuralDirtyTags:structuralDirtyTags
+                                               dirtyAncestorTags:dirtyAncestorTags];
+}
+
 // 更新TurboDisplay首屏
 - (void)updateNextTurboDisplayRootNodeIfNeed {
     if (!self.needUpdateNextTurboDisplayRootNode) {
@@ -790,9 +863,11 @@
     if (_realRootNode && _nextTurboDisplayRootNode) {
         // 限制更新频率，0.5s一次&&delloc兜底更新
         double beginTime = CFAbsoluteTimeGetCurrent();
-        BOOL didUpdated =  [KRTurboDisplayDiffPatch onlyUpdateWithTargetNodeTree:_nextTurboDisplayRootNode fromNodeTree:_realRootNode config:_config];
+        BOOL didUpdated = [self applyDirtyDiffDOMToTargetTree:_nextTurboDisplayRootNode];
+
         double deepCopyCostTime = 0;
-        if (didUpdated) {
+        if (didUpdated || _needInitialCacheWrite) {
+            _needInitialCacheWrite = NO;
             // copy后异步线程缓存到磁盘持久化
             double beginTime = CFAbsoluteTimeGetCurrent();
             NSLog(@"[缓存写入] diff-DOM 所触发");

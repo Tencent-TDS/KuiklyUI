@@ -241,8 +241,13 @@ private const val PULL_TO_REFRESH_ITEM_KEY = "pull_to_refresh"
  * Only differs from [isAtTop] when PTR [KuiklyScrollInfo.pullToRefreshTopInsetPx] > 0.
  */
 private fun ScrollableState.isComposeAtTopForScrollSync(): Boolean {
-    if (this is LazyListState && kuiklyInfo.pullToRefreshTopInsetPx > 0) {
-        return firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0
+    if (kuiklyInfo.pullToRefreshTopInsetPx > 0) {
+        val (index, offset) = when (this) {
+            is LazyListState -> firstVisibleItemIndex to firstVisibleItemScrollOffset
+            is LazyStaggeredGridState -> firstVisibleItemIndex to firstVisibleItemScrollOffset
+            else -> return isAtTop()
+        }
+        return index == 0 && offset == 0
     }
     return isAtTop()
 }

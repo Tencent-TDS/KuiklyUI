@@ -550,7 +550,8 @@ private fun LazyStaggeredGridMeasureContext.measure(
 
             // item is not visible if both start and end bounds are outside of the visible range.
             if (
-                offset < minVisibleOffset && currentItemOffsets[spanRange.start] <= minVisibleOffset
+                offset < minOf(minOffset, minVisibleOffset) &&
+                currentItemOffsets[spanRange.start] <= minVisibleOffset
             ) {
                 // We scrolled past measuredItem, and it is not visible anymore. We measured it
                 // for correct positioning of other items, but there's no need to place it.
@@ -614,7 +615,8 @@ private fun LazyStaggeredGridMeasureContext.measure(
 
             // item is not visible if both start and end bounds are outside of the visible range.
             if (
-                offset < minVisibleOffset && currentItemOffsets[spanRange.start] <= minVisibleOffset
+                offset < minOf(minOffset, minVisibleOffset) &&
+                currentItemOffsets[spanRange.start] <= minVisibleOffset
             ) {
                 // We scrolled past measuredItem, and it is not visible anymore. We measured it
                 // for correct positioning of other items, but there's no need to place it.

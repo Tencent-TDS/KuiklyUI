@@ -37,6 +37,10 @@
 }
 
 
+- (void)lazyEventIfNeed {
+    [self lazyEventIfNeedWithRootNode:nil];
+}
+
 - (void)lazyEventIfNeedWithRootNode:(nullable KRTurboDisplayNode *)rootNode {
     if (_propValue) {
         return ;

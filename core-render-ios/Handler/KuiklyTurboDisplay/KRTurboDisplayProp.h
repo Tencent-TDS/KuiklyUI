@@ -43,6 +43,7 @@ typedef enum : NSUInteger {
 
 - (instancetype)initWithType:(KRTurboDisplayPropType)type propKey:(NSString *)propKey propValue:(id)propValue;
 
+- (void)lazyEventIfNeed;
 - (void)lazyEventIfNeedWithRootNode:(nullable KRTurboDisplayNode *)rootNode;
 
 - (void)performLazyEventToCallback:(KuiklyRenderCallback)callback;

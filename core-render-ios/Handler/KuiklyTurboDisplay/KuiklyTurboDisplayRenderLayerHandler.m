@@ -536,7 +536,12 @@
     // 直接调用 DiffPatch，绕过 updateNextTurboDisplayRootNodeIfNeed 的
     // _closeAutoUpdateTurboDisplay 守卫与 _needUpdateNextTurboDisplayRootNode 标志位守卫（手动刷新需无条件 diff）
     if (_nextTurboDisplayRootNode) {
-        [self applyDirtyDiffDOMToTargetTree:_nextTurboDisplayRootNode];
+        // 手动强制刷新保留全量 Diff-DOM 兜底，确保快照树与真实树 100% 对齐
+        [KRTurboDisplayDiffPatch onlyUpdateWithTargetNodeTree:_nextTurboDisplayRootNode
+                                                 fromNodeTree:_realRootNode
+                                                       config:_config];
+        [_dirtyNodeTags removeAllObjects];
+        [_structuralDirtyNodeTags removeAllObjects];
     } else {
         // 兜底：快照树尚未初始化（viewDidLoad 前 diffPatchToRenderLayer 未执行时极早期调用），
         // 无基础状态参照，以当前真实树为快照（保持原手动采集当前 UI 语义）
@@ -624,9 +629,7 @@
         return ;
     }
     // 第一次diff-view，执行默认diff，非延迟diff，作用是上屏TB首屏
-    KRTurboDisplayDiffPatch.cacheRootNode = node;
     [KRTurboDisplayDiffPatch diffPatchToRenderingWithRenderLayer:_renderLayerHandler oldNodeTree:nil newNodeTree:node];
-    KRTurboDisplayDiffPatch.cacheRootNode = nil;
 }
 
 /**

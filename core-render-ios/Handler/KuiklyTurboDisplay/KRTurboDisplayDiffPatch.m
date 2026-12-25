@@ -25,16 +25,6 @@
 
 @implementation KRTurboDisplayDiffPatch
 
-static __weak KRTurboDisplayNode *gCacheRootNode = nil;
-
-+ (KRTurboDisplayNode *)cacheRootNode {
-    return gCacheRootNode;
-}
-
-+ (void)setCacheRootNode:(KRTurboDisplayNode *)cacheRootNode {
-    gCacheRootNode = cacheRootNode;
-}
-
 #pragma mark - TB 首屏Diff
 + (void)diffPatchToRenderingWithRenderLayer:(id<KuiklyRenderLayerProtocol>)renderLayer
                                 oldNodeTree:(KRTurboDisplayNode *)oldNodeTree
@@ -175,7 +165,7 @@ static __weak KRTurboDisplayNode *gCacheRootNode = nil;
 }
 
 // 生成渲染视图
-+ (void)createRenderViewWithNode:(KRTurboDisplayNode *)node renderLayer:(id<KuiklyRenderLayerProtocol>)renderLayer diffPolicy:(KRFirstScreenDiffPolicy)diffPolicy {
++ (void)createRenderViewWithNode:(KRTurboDisplayNode *)node renderLayer:(id<KuiklyRenderLayerProtocol>)renderLayer diffPolicy:(KRFirstScreenDiffPolicy)diffPolicy cacheRootNode:(nullable KRTurboDisplayNode *)cacheRootNode {
     if (!node) {
         return ;
     }
@@ -190,11 +180,11 @@ static __weak KRTurboDisplayNode *gCacheRootNode = nil;
         [renderLayer createRenderViewWithTag:node.tag viewName:node.viewName];
     }
     // 递归给子孩子创建渲染
-    [self updateRenderViewWithCurNode:nil newNode:node renderLayer:renderLayer hasParent:NO diffPolicy:diffPolicy];
+    [self updateRenderViewWithCurNode:nil newNode:node renderLayer:renderLayer hasParent:NO diffPolicy:diffPolicy cacheRootNode:cacheRootNode];
     // 递归给子孩子创建渲染
     if (node.hasChild) {
         for (KRTurboDisplayNode *subNode in node.children) {
-            [self createRenderViewWithNode:subNode renderLayer:renderLayer diffPolicy:diffPolicy];
+            [self createRenderViewWithNode:subNode renderLayer:renderLayer diffPolicy:diffPolicy cacheRootNode:cacheRootNode];
         }
     }
 }
@@ -266,6 +256,30 @@ static __weak KRTurboDisplayNode *gCacheRootNode = nil;
  * @note 根据 KRTurboDisplayConfig.diffDOMMode 决定是否支持结构变化
  * @note 每执行一次 onlyUpdateWithTargetNodeTree 都可以保证当前「快照树」节点及其子树 与 「真实树」同tag（同位置）的节点及其子树一致，因此无需再递归其子树
  */
++ (BOOL)onlyUpdateWithTargetNodeTree:(KRTurboDisplayNode *)targetNodeTree
+                        fromNodeTree:(KRTurboDisplayNode *)fromNodeTree
+                              config:(nonnull KRTurboDisplayConfig *)config {
+    NSMutableSet<NSNumber *> *allTags = [NSMutableSet new];
+    if (fromNodeTree) {
+        NSMutableArray<KRTurboDisplayNode *> *queue = [NSMutableArray arrayWithObject:fromNodeTree];
+        for (NSUInteger i = 0; i < queue.count; i++) {
+            KRTurboDisplayNode *node = queue[i];
+            if (node.tag) {
+                [allTags addObject:node.tag];
+            }
+            if (node.hasChild) {
+                [queue addObjectsFromArray:node.children];
+            }
+        }
+    }
+    return [self onlyUpdateWithTargetNodeTree:targetNodeTree
+                                 fromNodeTree:fromNodeTree
+                                       config:config
+                                    dirtyTags:allTags
+                          structuralDirtyTags:allTags
+                            dirtyAncestorTags:allTags];
+}
+
 + (BOOL)onlyUpdateWithTargetNodeTree:(KRTurboDisplayNode *)targetNodeTree
                         fromNodeTree:(KRTurboDisplayNode *)fromNodeTree
                               config:(nonnull KRTurboDisplayConfig *)config
@@ -624,11 +638,12 @@ static __weak KRTurboDisplayNode *gCacheRootNode = nil;
                                 oldNodeTree:(KRTurboDisplayNode *)oldNodeTree
                                 newNodeTree:(KRTurboDisplayNode *)newNodeTree
                                  diffPolicy:(KRFirstScreenDiffPolicy)diffPolicy {
+    KRTurboDisplayNode *cacheRootNode = (diffPolicy == KRCacheFirstScreenDiff && !oldNodeTree) ? newNodeTree : nil;
     // 逐层比较，属性和事件key不一样，就删除该节点，如果仅属性值变化就update该属性
     // 能否复用
     if ([self canReuseNode:oldNodeTree newNode:newNodeTree fromUpdateNode:NO]) {
         // 更新渲染视图
-        [self updateRenderViewWithCurNode:oldNodeTree newNode:newNodeTree renderLayer:renderLayer hasParent:YES diffPolicy:diffPolicy];
+        [self updateRenderViewWithCurNode:oldNodeTree newNode:newNodeTree renderLayer:renderLayer hasParent:YES diffPolicy:diffPolicy cacheRootNode:cacheRootNode];
         
         NSArray *aChilden = oldNodeTree.children;
         NSArray *bChilden = newNodeTree.children;
@@ -651,7 +666,7 @@ static __weak KRTurboDisplayNode *gCacheRootNode = nil;
         // 删除渲染视图
         [self removeRenderViewWithNode:oldNodeTree renderLayer:renderLayer];
         // 新建渲染视图
-        [self createRenderViewWithNode:newNodeTree renderLayer:renderLayer diffPolicy:diffPolicy];
+        [self createRenderViewWithNode:newNodeTree renderLayer:renderLayer diffPolicy:diffPolicy cacheRootNode:cacheRootNode];
     }
 }
 
@@ -660,7 +675,8 @@ static __weak KRTurboDisplayNode *gCacheRootNode = nil;
                             newNode:(KRTurboDisplayNode *)newNode
                         renderLayer:(id<KuiklyRenderLayerProtocol>)renderLayer
                           hasParent:(BOOL)hasParent
-                    diffPolicy:(KRFirstScreenDiffPolicy)diffPolicy {
+                         diffPolicy:(KRFirstScreenDiffPolicy)diffPolicy
+                      cacheRootNode:(nullable KRTurboDisplayNode *)cacheRootNode {
     
     // 事件回放不执行tag置换
     if (diffPolicy != KRRealFirstScreenDiffEventReplay) {
@@ -686,7 +702,7 @@ static __weak KRTurboDisplayNode *gCacheRootNode = nil;
 //                        [curProp performLazyEventToCallback:newProp.propValue];     // 旧逻辑，所有事件全部全量回放
                     } else {
                         // 构建临时 callback（用于延迟回放）
-                        [newProp lazyEventIfNeedWithRootNode:self.cacheRootNode];
+                        [newProp lazyEventIfNeedWithRootNode:cacheRootNode];
                     }
                     [renderLayer setPropWithTag:newNode.tag propKey:newProp.propKey propValue:newProp.propValue];
                     break;

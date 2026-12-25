@@ -558,6 +558,15 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
         }
     }
 
+    override fun onChildAttachedToWindow(child: View) {
+        super.onChildAttachedToWindow(child)
+        // KRRecyclerContentView 首次 addView 被 setupAdapter 延迟到 Adapter layout 时才真正挂载，
+        // 挂载前子节点（如 RefreshView）标记的 CONTENT_OVER_BOUNDS 尚未向上传播，这里补调 onAddToParent。
+        if (child is KRRecyclerContentView) {
+            child.onAddToParent(this)
+        }
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
 

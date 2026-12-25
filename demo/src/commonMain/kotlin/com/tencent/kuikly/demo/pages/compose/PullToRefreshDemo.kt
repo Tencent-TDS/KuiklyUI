@@ -21,6 +21,9 @@ import com.tencent.kuikly.compose.foundation.background
 import com.tencent.kuikly.compose.foundation.clickable
 import com.tencent.kuikly.compose.foundation.layout.*
 import com.tencent.kuikly.compose.foundation.lazy.*
+import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import com.tencent.kuikly.compose.material3.Text
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
@@ -53,10 +56,12 @@ class PullToRefreshDemo : ComposeContainer() {
 
     @Composable
     fun PullToRefreshExample() {
+        var selectedTab by remember { mutableStateOf(0) }
         var isRefreshing by remember { mutableStateOf(false) }
         var itemCount by remember { mutableStateOf(20) }
         val pullToRefreshState = rememberPullToRefreshState(isRefreshing)
         val lazyListState = rememberLazyListState()
+        val staggeredGridState = rememberLazyStaggeredGridState()
         val scope = rememberCoroutineScope()
 
         Column(modifier = Modifier.fillMaxSize()) {
@@ -77,12 +82,41 @@ class PullToRefreshDemo : ComposeContainer() {
                 Spacer(Modifier.height(8.dp))
                 
                 Text(
-                    "下拉列表可以触发刷新 - 包含默认和自定义指示器",
+                    "下拉列表可以触发刷新 - 包含 LazyColumn 和 LazyVerticalStaggeredGrid",
                     fontSize = 14.sp,
                     color = Color.Gray
                 )
                 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
+
+                // Tab 切换
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .background(if (selectedTab == 0) Color.Blue else Color.LightGray)
+                            .clickable { selectedTab = 0 },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("LazyColumn", color = if (selectedTab == 0) Color.White else Color.Black, fontSize = 14.sp)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .background(if (selectedTab == 1) Color.Blue else Color.LightGray)
+                            .clickable { selectedTab = 1 },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("StaggeredGrid", color = if (selectedTab == 1) Color.White else Color.Black, fontSize = 14.sp)
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
                 
                 // 手动刷新按钮
                 Row(
@@ -121,7 +155,72 @@ class PullToRefreshDemo : ComposeContainer() {
             }
             
             // 演示区域
-            Column(modifier = Modifier.fillMaxSize()) {
+            if (selectedTab == 1) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Text(
+                        "LazyVerticalStaggeredGrid 下拉刷新 (Total: $itemCount)",
+                        fontSize = 16.sp,
+                        color = Color.Black,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                    LazyVerticalStaggeredGrid(
+                        columns = StaggeredGridCells.Fixed(2),
+                        state = staggeredGridState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .border(2.dp, Color.Black)
+                            .background(Color.White),
+                        verticalItemSpacing = 8.dp,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pullToRefreshItem(
+                            state = pullToRefreshState,
+                            onRefresh = {
+                                scope.launch {
+                                    isRefreshing = true
+                                    delay(2000)
+                                    itemCount += 6
+                                    isRefreshing = false
+                                }
+                            },
+                            scrollState = staggeredGridState,
+                            content = { progress, refreshing, threshold ->
+                                CustomRefreshIndicator(progress, refreshing, threshold)
+                            }
+                        )
+
+                        items(itemCount) { index ->
+                            val cardHeight = when (index % 4) {
+                                0 -> 100.dp
+                                1 -> 150.dp
+                                2 -> 120.dp
+                                else -> 180.dp
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(cardHeight)
+                                    .background(
+                                        when (index % 3) {
+                                            0 -> Color.Cyan.copy(alpha = 0.3f)
+                                            1 -> Color.Magenta.copy(alpha = 0.3f)
+                                            else -> Color.Yellow.copy(alpha = 0.3f)
+                                        }
+                                    )
+                                    .padding(12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "Staggered Item ${index + 1}",
+                                    fontSize = 15.sp,
+                                    color = Color.Black
+                                )
+                            }
+                        }
+                    }
+                }
+            } else Column(modifier = Modifier.fillMaxSize()) {
                 // 默认指示器演示
                 Text(
                     "1. 默认指示器演示",

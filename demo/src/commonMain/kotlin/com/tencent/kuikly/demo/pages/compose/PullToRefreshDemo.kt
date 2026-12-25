@@ -61,6 +61,9 @@ class PullToRefreshDemo : ComposeContainer() {
         var itemCount by remember { mutableStateOf(20) }
         val pullToRefreshState = rememberPullToRefreshState(isRefreshing)
         val lazyListState = rememberLazyListState()
+        var staggeredIsRefreshing by remember { mutableStateOf(false) }
+        var staggeredItemCount by remember { mutableStateOf(20) }
+        val staggeredPullToRefreshState = rememberPullToRefreshState(staggeredIsRefreshing)
         val staggeredGridState = rememberLazyStaggeredGridState()
         val scope = rememberCoroutineScope()
 
@@ -129,10 +132,17 @@ class PullToRefreshDemo : ComposeContainer() {
                             .background(Color.Blue)
                             .clickable {
                                 scope.launch {
-                                    isRefreshing = true
-                                    delay(2000) // 模拟网络请求
-                                    itemCount += 5
-                                    isRefreshing = false
+                                    if (selectedTab == 1) {
+                                        staggeredIsRefreshing = true
+                                        delay(2000) // 模拟网络请求
+                                        staggeredItemCount += 5
+                                        staggeredIsRefreshing = false
+                                    } else {
+                                        isRefreshing = true
+                                        delay(2000) // 模拟网络请求
+                                        itemCount += 5
+                                        isRefreshing = false
+                                    }
                                 }
                             },
                         contentAlignment = Alignment.Center
@@ -145,7 +155,11 @@ class PullToRefreshDemo : ComposeContainer() {
                             .size(120.dp, 40.dp)
                             .background(Color.Red)
                             .clickable {
-                                itemCount = 20
+                                if (selectedTab == 1) {
+                                    staggeredItemCount = 20
+                                } else {
+                                    itemCount = 20
+                                }
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -158,7 +172,7 @@ class PullToRefreshDemo : ComposeContainer() {
             if (selectedTab == 1) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     Text(
-                        "LazyVerticalStaggeredGrid 下拉刷新 (Total: $itemCount)",
+                        "LazyVerticalStaggeredGrid 下拉刷新 (Total: $staggeredItemCount)",
                         fontSize = 16.sp,
                         color = Color.Black,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
@@ -175,13 +189,13 @@ class PullToRefreshDemo : ComposeContainer() {
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         pullToRefreshItem(
-                            state = pullToRefreshState,
+                            state = staggeredPullToRefreshState,
                             onRefresh = {
                                 scope.launch {
-                                    isRefreshing = true
+                                    staggeredIsRefreshing = true
                                     delay(2000)
-                                    itemCount += 6
-                                    isRefreshing = false
+                                    staggeredItemCount += 6
+                                    staggeredIsRefreshing = false
                                 }
                             },
                             scrollState = staggeredGridState,
@@ -190,7 +204,7 @@ class PullToRefreshDemo : ComposeContainer() {
                             }
                         )
 
-                        items(itemCount) { index ->
+                        items(staggeredItemCount) { index ->
                             val cardHeight = when (index % 4) {
                                 0 -> 100.dp
                                 1 -> 150.dp

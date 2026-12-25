@@ -35,6 +35,7 @@ import com.tencent.kuikly.compose.foundation.lazy.LazyListScope
 import com.tencent.kuikly.compose.foundation.lazy.LazyListState
 import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
 import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import com.tencent.kuikly.compose.scroller.isAtTop
 import com.tencent.kuikly.compose.scroller.kuiklyInfo
@@ -219,7 +220,7 @@ fun LazyListScope.pullToRefreshItem(
  *
  * @param state Pull-to-refresh state
  * @param onRefresh Callback invoked when refresh is triggered
- * @param scrollState LazyStaggeredGridState
+ * @param scrollState [LazyStaggeredGridState]
  * @param modifier Modifier
  * @param topInset Extra top inset for overlay header (e.g. collapsing HeaderBar).
  *   Pass the header's maximum height, not its animated height.

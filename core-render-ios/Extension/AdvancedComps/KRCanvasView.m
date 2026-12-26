@@ -650,9 +650,23 @@ typedef void (^KRPathRenderAction)(CGContextRef context, CGMutablePathRef path);
             continue;
         }
         NSArray<NSString *> *colorAndStop = [colorStopStr componentsSeparatedByString:@" "];
+        if (colorAndStop.count < 2) {
+            continue;
+        }
         UIColor *color = [UIView css_color:(NSString *)colorAndStop.firstObject];
+        if (!color) {
+            continue;
+        }
+        NSScanner *scanner = [NSScanner scannerWithString:colorAndStop[1]];
+        float stop = 0;
+        if (![scanner scanFloat:&stop] || ![scanner isAtEnd] || !isfinite(stop)) {
+            continue;
+        }
         [colors addObject:(__bridge id)color.CGColor];
-        [locations addObject:@([colorAndStop.lastObject floatValue])];
+        [locations addObject:@(stop)];
+    }
+    if (colors.count == 0) {
+        return NULL;
     }
     // 目的：对齐 Canvas fillStyle / strokeStyle 共用线性渐变在多端的过渡效果（applyFillStyle 与 applyStrokeStyle 均调用此方法）
     // 思路：在创建 CGGradient 前复用同一归一化工具处理全透明色标
@@ -671,29 +685,59 @@ typedef void (^KRPathRenderAction)(CGContextRef context, CGMutablePathRef path);
     return gradient;
 }
 
+/**
+ * 绘制渐变样式（linear-gradient / radial-gradient）。
+ * 返回 YES 表示已按渐变处理（调用方将纯色置透明，不再按纯色绘制）。
+ */
+- (BOOL)applyGradientStyle:(NSString *)style context:(CGContextRef)context stroke:(BOOL)stroke {
+    BOOL isRadial = [style hasPrefix:@"radial-gradient"];
+    if (!isRadial && ![style hasPrefix:@"linear-gradient"]) {
+        return NO;
+    }
+    NSString *prefix = isRadial ? @"radial-gradient" : @"linear-gradient";
+    NSDictionary *params = [[style substringFromIndex:prefix.length] kr_stringToDictionary];
+    CGFloat x0 = [params[@"x0"] doubleValue];
+    CGFloat y0 = [params[@"y0"] doubleValue];
+    CGFloat x1 = [params[@"x1"] doubleValue];
+    CGFloat y1 = [params[@"y1"] doubleValue];
+    NSString *colorStopStr = params[@"colorStops"] ?: @"";
+    if (!colorStopStr.length) {
+        return YES; // 无颜色停点，无需绘制
+    }
+    CGFloat r0 = isRadial ? [params[@"r0"] doubleValue] : 0;
+    CGFloat r1 = isRadial ? [params[@"r1"] doubleValue] : 0;
+    if (isRadial && (r0 < 0 || r1 <= 0 || !isfinite(x0) || !isfinite(y0) || !isfinite(r0) ||
+                     !isfinite(x1) || !isfinite(y1) || !isfinite(r1))) {
+        return YES; // 参数非法，避免 CoreGraphics 报错
+    }
+    CGGradientRef gradient = [self gradientWithColorStopsStr:colorStopStr];
+    if (!gradient) {
+        return YES;
+    }
+    // 保存当前图形状态
+    CGContextSaveGState(context);
+    if (stroke) {
+        CGContextReplacePathWithStrokedPath(context);
+    }
+    // 将上下文裁剪为路径
+    CGContextClip(context);
+    // 绘制渐变；选项表示渐变色在起点之前 / 终点之后继续延伸
+    if (isRadial) {
+        CGContextDrawRadialGradient(context, gradient, CGPointMake(x0, y0), r0,
+                                    CGPointMake(x1, y1), r1,
+                                    kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+    } else {
+        CGContextDrawLinearGradient(context, gradient, CGPointMake(x0, y0), CGPointMake(x1, y1),
+                                    kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+    }
+    // 恢复先前的图形状态（包括裁剪状态）
+    CGContextRestoreGState(context);
+    return YES;
+}
+
 - (void)applyStrokeStyle:(CGContextRef)context path:(CGMutablePathRef) path {
     if (self.strokeStyle.length) {
-        NSString *linearGradientPrefix = @"linear-gradient";
-        if ([self.strokeStyle hasPrefix:linearGradientPrefix]) {
-            
-           NSDictionary *params = [[self.strokeStyle substringFromIndex:linearGradientPrefix.length] kr_stringToDictionary];
-            CGFloat x0 = [params[@"x0"] doubleValue];
-            CGFloat y0 = [params[@"y0"] doubleValue];
-            CGFloat x1 = [params[@"x1"] doubleValue];
-            CGFloat y1 = [params[@"y1"] doubleValue];
-            NSString *colorStopStr = params[@"colorStops"] ?: @"";
-            CGGradientRef gradient = [self gradientWithColorStopsStr:colorStopStr];
-            // 保存当前图形状态
-            CGContextSaveGState(context);
-            CGContextReplacePathWithStrokedPath(context);
-            // 将上下文裁剪为路径
-            CGContextClip(context);
-            // 绘制渐变
-            // 最后一个参数是设置绘制选项：渐变色在 起点之前继续延伸 + 在终点之后继续延伸。如果设置为0，则是渐变色仅在起点和终点之间绘制
-            CGContextDrawLinearGradient(context, gradient, CGPointMake(x0, y0), CGPointMake(x1, y1), kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
-            // 恢复先前的图形状态（包括裁剪状态）
-            CGContextRestoreGState(context);
-            
+        if ([self applyGradientStyle:self.strokeStyle context:context stroke:YES]) {
             CGContextSetStrokeColorWithColor(context, [UIColor clearColor].CGColor);
         } else {
             UIColor *color = [UIView css_color:self.strokeStyle];
@@ -705,26 +749,7 @@ typedef void (^KRPathRenderAction)(CGContextRef context, CGMutablePathRef path);
 }
 - (void)applyFillStyle:(CGContextRef)context path:(CGMutablePathRef) path {
     if (self.fillStyle.length) {
-        //渐变
-        NSString *linearGradientPrefix = @"linear-gradient";
-        if ([self.fillStyle hasPrefix:linearGradientPrefix]) {
-            
-           NSDictionary *params = [[self.fillStyle substringFromIndex:linearGradientPrefix.length] kr_stringToDictionary];
-            CGFloat x0 = [params[@"x0"] doubleValue];
-            CGFloat y0 = [params[@"y0"] doubleValue];
-            CGFloat x1 = [params[@"x1"] doubleValue];
-            CGFloat y1 = [params[@"y1"] doubleValue];
-            NSString *colorStopStr = params[@"colorStops"] ?: @"";
-            CGGradientRef gradient = [self gradientWithColorStopsStr:colorStopStr];
-            // 保存当前图形状态
-            CGContextSaveGState(context);
-            // 将上下文裁剪为路径
-            CGContextClip(context);
-            // 绘制渐变
-            // 最后一个参数是设置绘制选项：渐变色在 起点之前继续延伸 + 在终点之后继续延伸。如果设置为0，则是渐变色仅在起点和终点之间绘制
-            CGContextDrawLinearGradient(context, gradient, CGPointMake(x0, y0), CGPointMake(x1, y1), kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
-            // 恢复先前的图形状态（包括裁剪状态）
-            CGContextRestoreGState(context);
+        if ([self applyGradientStyle:self.fillStyle context:context stroke:NO]) {
             CGContextSetFillColorWithColor(context, [UIColor clearColor].CGColor);
         } else {
             UIColor *color = [UIView css_color:self.fillStyle];

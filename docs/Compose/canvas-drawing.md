@@ -136,6 +136,33 @@ Canvas(Modifier.fillMaxSize()) {
 | `drawOutline` | 按 `Outline` 绘制 |
 | `drawText` | 按文本框左上角绘制文本 |
 
+## 径向渐变 Brush <Badge text="2.34.0 及以上支持" type="warn"/>
+
+`Brush.radialGradient` 提供两种重载（`List<Color>` 与 `vararg Pair<Float, Color>`），
+可用于 `DrawScope` 图形的填充与 `Stroke` 描边（`drawRect` / `drawCircle` / `drawPath` / `drawLine` 等），2.34.0 起全平台支持：
+
+```kotlin
+Canvas(Modifier.size(200.dp)) {
+    drawCircle(
+        brush = Brush.radialGradient(
+            0f to Color.Yellow,
+            1f to Color.Red,
+            center = center,
+            radius = size.minDimension / 2
+        ),
+        radius = size.minDimension / 2,
+        center = center
+    )
+}
+```
+
+`center` 默认取绘制区域中心，`radius` 默认取圆心到绘制区域最远角的距离。
+
+::: warning 生效范围
+- 仅 `TileMode.Clamp` 生效；`Repeated` / `Mirror` / `Decal` 暂不映射到渲染层。
+- 仅支持 Canvas 图形绘制；`Modifier.background` 与文本样式（`TextStyle` / `SpanStyle`）暂不支持径向渐变，会退化为首个颜色。
+:::
+
 :::: warning 与标准 Compose 的差异
 - `pathEffect` 仅支持 `PathEffect.dashPathEffect(intervals, phase)`，`cornerPathEffect`、`chainPathEffect`、`stampedPathEffect` 无对应实现。
 - `phase` 传入后被忽略，不报错。CMP 中常见的"蚂蚁线"写法在 Kuikly 上编译通过，但虚线静止，也没有等价的替代写法：
@@ -159,6 +186,7 @@ Canvas(Modifier.fillMaxWidth().height(2.dp)) {
 ```
 
 - `intervals` 必须是偶数个（≥ 2）非负数，且不全为 0，否则抛 `IllegalArgumentException`。
+- `Brush.radialGradient` 未传 `radius`（默认 `Float.POSITIVE_INFINITY`）时取圆心到绘制区域最远角的距离（对齐 CSS `farthest-corner`），而非标准 Compose 的 `size.minDimension / 2`。
 - `colorFilter`、`blendMode` 仍未开放，依赖它们的绘制逻辑需改用其他方式实现。
 ::::
 

@@ -119,6 +119,12 @@
 |:----|:-------|:--|
 | linearGradient | 线性渐变对象  | CanvasLinearGradient |
 
+或
+
+| 参数  | 描述     | 类型 |
+|:----|:-------|:--|
+| radialGradient | 径向渐变对象（2.34.0 起支持）  | CanvasRadialGradient |
+
 ### fill
 
 通过填充路径的内容区域生成实心的图形
@@ -136,6 +142,12 @@
 | 参数  | 描述     | 类型 |
 |:----|:-------|:--|
 | linearGradient | 线性渐变对象  | CanvasLinearGradient |
+
+或
+
+| 参数  | 描述     | 类型 |
+|:----|:-------|:--|
+| radialGradient | 径向渐变对象（2.34.0 起支持）  | CanvasRadialGradient |
 
 ## 线条样式
 
@@ -191,11 +203,9 @@
 
 `CanvasLinearGradient`对象添加完颜色停点之后即可作为`fillStyle`和`strokeStyle`的参数应用于填充渐变和描边渐变。
 
-### createRadialGradient<Badge text="实验性API，仅iOS支持" type="warn"/>
+### createRadialGradient <Badge text="2.34.0 及以上支持" type="warn"/>
 
-创建径向渐变
-
-> 注：实验性API，仅iOS支持
+创建径向（两圆）渐变对象，对齐 H5 Canvas 的 `createRadialGradient` 语义。2.34.0 起全平台支持。
 
 | 参数  | 描述     | 类型 |
 |:----|:-------|:--|
@@ -205,8 +215,36 @@
 | x1 | 结束圆的圆心 x 坐标 | Float |
 | y1 | 结束圆的圆心 y 坐标 | Float |
 | r1 | 结束圆的半径 | Float |
-| alpha | 整体透明度，一般为1f，取值范围 [0f, 1f] | Float |
-| colors | 渐变中的颜色数组（可变参数） | Color |
+
+该方法返回一个 `CanvasRadialGradient` 对象，通过 `addColorStop(stopIn01, color)` 添加颜色停点，
+其中 0 对应开始圆、1 对应结束圆；之后可作为 `fillStyle` / `strokeStyle` 的参数，
+渐变会被裁剪到当前路径，也可以用于描边。
+
+```kotlin
+Canvas ({ attr { height(200f) } }) { context, width, height ->
+    val gradient = context.createRadialGradient(
+        width / 2, height / 2, 0f,
+        width / 2, height / 2, height / 2
+    )
+    gradient.addColorStop(0f, Color.RED)
+    gradient.addColorStop(1f, Color(0x00000000L))
+    context.fillStyle(gradient)
+    context.beginPath()
+    context.arc(width / 2, height / 2, height / 2, 0f, (2 * PI).toFloat(), false)
+    context.fill()
+}
+```
+
+::: warning 平台差异
+Android 的 `RadialGradient` 只支持「单个圆心 + 半径」：当两圆同心且 `0 < r0 < r1` 时会把颜色停点重映射到 `[r0/r1, 1]` 近似，
+其余情况（如焦点偏移或 `r0 >= r1`）忽略起始圆，以结束圆为准。iOS、OHOS、H5、小程序按两圆渐变绘制。
+:::
+
+### 旧版立即绘制接口（已废弃）
+
+`createRadialGradient(x0, y0, r0, x1, y1, r1, alpha, vararg colors)` 为实验性旧接口，
+调用后立刻把渐变铺满整块画布，不支持路径裁剪、描边和颜色停点位置，且并非全平台支持。
+新代码请改用上面的六参数重载；旧接口仍保留以兼容既有调用。
 
 ## 文本
 

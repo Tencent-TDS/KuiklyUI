@@ -17,13 +17,16 @@
 package com.tencent.kuikly.compose.material3.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.collectAsState
 import com.tencent.kuikly.compose.BackHandler
@@ -41,6 +44,7 @@ import com.tencent.kuikly.compose.foundation.layout.Box
 import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.lifecycle.Lifecycle
 import com.tencent.kuikly.lifecycle.compose.LocalLifecycleOwner
+import com.tencent.kuikly.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 
 /**
  * Provides a place in the Compose hierarchy for self-contained navigation to occur.
@@ -298,13 +302,16 @@ fun NavHost(
                                 // (e.g., replaced by a new entry). Move to CREATED.
                                 entry.maxLifecycle = Lifecycle.State.CREATED
                             }
+                            if (!navController.isEntryRetained(entry.id)) {
+                                saveableStateHolder.removeState(entry.id)
+                            }
                         }
                     }
                     // When this entry is the current target, update all lifecycle states
                     LaunchedEffect(navController.currentBackStackEntry?.id) {
                         navController.updateBackStackLifecycles()
                     }
-                    saveableStateHolder.SaveableStateProvider(entry.id) {
+                    entry.LocalOwnersProvider(saveableStateHolder) {
                         val destination = entry.destination
                         if (destination is ComposeNavigator.Destination) {
                             destination.content(entry)
@@ -325,9 +332,12 @@ fun NavHost(
                             if (navController.transitionsInProgress.contains(dialogEntry)) {
                                 navController.markTransitionComplete(dialogEntry)
                             }
+                            if (!navController.isEntryRetained(dialogEntry.id)) {
+                                saveableStateHolder.removeState(dialogEntry.id)
+                            }
                         }
                     }
-                    saveableStateHolder.SaveableStateProvider(dialogEntry.id) {
+                    dialogEntry.LocalOwnersProvider(saveableStateHolder) {
                         val destination = dialogEntry.destination
                         if (destination is DialogNavigator.Destination) {
                             // Dialog content is rendered as overlay
@@ -337,16 +347,30 @@ fun NavHost(
                 }
             }
         }
+    }
 
-        // Track all entry IDs we have ever provided state for, and clean up removed ones
-        val previousEntryIds = remember { mutableStateOf(emptySet<String>()) }
-        val currentEntryIds = navController.backStack.map { it.id }.toSet()
-        // Remove saved state and destroy lifecycle for entries that are no longer in the back stack
+    // Fallback cleanup for entries discarded outside composition (e.g. overwritten savedStates)
+    val previousEntryIds = remember { mutableStateOf(emptySet<String>()) }
+    SideEffect {
+        val currentEntryIds = navController.retainedEntryIds()
         val removedIds = previousEntryIds.value - currentEntryIds
         removedIds.forEach { id ->
             saveableStateHolder.removeState(id)
         }
         previousEntryIds.value = currentEntryIds
+    }
+}
+
+@Composable
+private fun NavBackStackEntry.LocalOwnersProvider(
+    saveableStateHolder: SaveableStateHolder,
+    content: @Composable () -> Unit
+) {
+    CompositionLocalProvider(
+        LocalViewModelStoreOwner provides this,
+        LocalLifecycleOwner provides this,
+    ) {
+        saveableStateHolder.SaveableStateProvider(id, content)
     }
 }
 

@@ -146,8 +146,15 @@ internal class OverScrollHandler(
     }
 
     /** Reset transient state for Compose DSL reuse. */
-    fun prepareForComposeReuse() {
+    fun prepareForComposeReuse(notifyOnCancel: Boolean = false) {
+        val hadBounce = bounceAnimator != null
         cancelBounceAnimator()
+        if (hadBounce && (getTranslation() != 0f || accumulatedTranslationX != 0f || accumulatedTranslationY != 0f)) {
+            applyTranslation(0f)
+            if (notifyOnCancel) {
+                fireOverScrollAnimationCallback(0f)
+            }
+        }
         dragging = false
         scrolledIntoList = false
         pendingScrollEndOnBounceFinish = false
@@ -161,10 +168,10 @@ internal class OverScrollHandler(
         contentInsetWhenEndDrag = null
     }
 
-    fun dispose() {
+    fun dispose(notifyOnCancel: Boolean = true) {
         if (disposed) return
         disposed = true
-        prepareForComposeReuse()
+        prepareForComposeReuse(notifyOnCancel)
         velocityTracker.recycle()
     }
 

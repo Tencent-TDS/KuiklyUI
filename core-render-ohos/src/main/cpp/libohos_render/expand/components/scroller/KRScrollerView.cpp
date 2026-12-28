@@ -945,6 +945,7 @@ bool KRScrollerView::TrySnapLeadingInsetIfNeeded() {
     }
     if (!StartSpringScrollAnimation(offset.x, leading_inset, 250, 0.0f, 0.0f)) {
         kuikly::util::SetArkUIContentOffset(GetNode(), offset.x, leading_inset, true, 0, 0, 0);
+        return false;
     }
     return true;
 }

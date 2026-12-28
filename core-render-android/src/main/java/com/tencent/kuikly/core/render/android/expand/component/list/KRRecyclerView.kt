@@ -611,7 +611,7 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
         nestedScrollVelocityTracker?.recycle()
         nestedScrollVelocityTracker = null
         nestedScrollLastMoveTime = 0L
-        overScrollHandler?.dispose()
+        overScrollHandler?.dispose(notifyOnCancel = false)
         overScrollHandler = null
     }
 
@@ -891,8 +891,8 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
 
         overScrollHandler?.also {
             if (it.overScrolling) {
-                paramsMap[OFFSET_X] = kuiklyRenderContext.toDpF(toOverScrollOffset(contentView, it.overScrollX, it.isInStart(), false))
-                paramsMap[OFFSET_Y] = kuiklyRenderContext.toDpF(toOverScrollOffset(contentView, it.overScrollY, it.isInStart(), true))
+                paramsMap[OFFSET_X] = kuiklyRenderContext.toDpF(toOverScrollOffset(contentView, it.overScrollX, false))
+                paramsMap[OFFSET_Y] = kuiklyRenderContext.toDpF(toOverScrollOffset(contentView, it.overScrollY, true))
             }
         }
         callback.invoke(paramsMap)
@@ -1042,7 +1042,6 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
     private fun toOverScrollOffset(
         contentView: View,
         offset: Float,
-        overScrollStart: Boolean,
         isVertical: Boolean
     ): Float {
         return -offset + if (isVertical) {
@@ -1055,11 +1054,9 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
     private fun fireOverScrollBeginDragEvent(offsetX: Float, offsetY: Float, overScrollStart: Boolean) {
         contentOffsetX = toOverScrollOffset(contentView,
             offsetX,
-            overScrollStart,
             !directionRow)
         contentOffsetY = toOverScrollOffset(contentView,
             offsetY,
-            overScrollStart,
             !directionRow)
         needFireWillEndDragEvent = true
 
@@ -1080,8 +1077,8 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
     ) {
         this.isDragging = isDragging
         val cv = contentView
-        contentOffsetX = toOverScrollOffset(cv, offsetX, overScrollStart, false)
-        contentOffsetY = toOverScrollOffset(cv, offsetY, overScrollStart, true)
+        contentOffsetX = toOverScrollOffset(cv, offsetX, false)
+        contentOffsetY = toOverScrollOffset(cv, offsetY, true)
 
         dispatchOnScroll(contentOffsetX, contentOffsetY)
 
@@ -1102,11 +1099,9 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
         this.isDragging = false
         contentOffsetX = toOverScrollOffset(contentView,
             offsetX,
-            overScrollStart,
             false)
         contentOffsetY = toOverScrollOffset(contentView,
             offsetY,
-            overScrollStart,
             true)
         if (needFireWillEndDragEvent) {
             fireWillDragEndEvent(velocityX.toInt(), velocityY.toInt())

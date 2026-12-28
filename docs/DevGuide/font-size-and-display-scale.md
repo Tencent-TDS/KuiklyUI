@@ -168,4 +168,4 @@ fontSizeScaleFollowSystem(): boolean {
 - **务必先接入字体适配器**：Android `getDisplayMetrics` / `scaleFontSize` 都属于 `IKRFontAdapter`，需先注册 `krFontAdapter`；iOS 需 `registerFontHandler:`。详见各端接入文档：[Android 接入](../QuickStart/android.md)、[iOS 接入](../QuickStart/iOS.md)、[HarmonyOS 接入](../QuickStart/harmony.md)。
 - **总开关易遗漏**：Android / iOS 即使实现了 `scaleFontSize` / `scaleFitWithFontSize:`，若 `Pager.scaleFontSizeEnable()` 仍为默认 `false`，缩放算法不会被调用。
 - **`useHostDisplayMetrics` 易遗漏**：FontAdapter 即使返回了自定义 `DisplayMetrics`，若 Delegate 的 `useHostDisplayMetrics()` 未返回 `true`，框架仍使用系统默认 metrics，统一宽度不生效。
-- **`setTo()` 会带走 `fontScaleConverter`**：用 `setTo(Resources.getSystem().displayMetrics)` 构造 metrics 时，覆写 `scaledDensity` 对字号无效，需按字段显式赋值，见「一、统一设计宽度（跨端）」中的对照实测。
+- **`setTo()` 会带走 `fontScaleConverter`**：用 `setTo(Resources.getSystem().displayMetrics)` 构造 metrics 时，覆写 `scaledDensity` 对字号无效，需按字段显式赋值，实测对照见「一、统一设计宽度：393dp 基准（核心）」下的「不要用 `setTo()` 复制系统 metrics」。

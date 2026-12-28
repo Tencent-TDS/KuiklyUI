@@ -25,6 +25,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import androidx.recyclerview.widget.RecyclerView
+import com.tencent.kuikly.core.render.android.css.ktx.nativeGestureViewHashCodeSet
 import com.tencent.kuikly.core.render.android.css.ktx.toPxF
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -147,20 +148,20 @@ internal class OverScrollHandler(
 
     /** Reset transient state for Compose DSL reuse. */
     fun prepareForComposeReuse(notifyOnCancel: Boolean = false) {
-        val hadBounce = bounceAnimator != null
         cancelBounceAnimator()
-        if (hadBounce && (getTranslation() != 0f || accumulatedTranslationX != 0f || accumulatedTranslationY != 0f)) {
-            applyTranslation(0f)
-            if (notifyOnCancel) {
-                fireOverScrollAnimationCallback(0f)
-            }
-        }
         dragging = false
         scrolledIntoList = false
         pendingScrollEndOnBounceFinish = false
         downing = false
         hadBeginDrag = false
         overScrolling = false
+        nativeGestureViewHashCodeSet.remove(overScrollEventCallback.hashCode())
+        if (getTranslation() != 0f || accumulatedTranslationX != 0f || accumulatedTranslationY != 0f) {
+            applyTranslation(0f)
+            if (notifyOnCancel) {
+                fireOverScrollAnimationCallback(0f)
+            }
+        }
         overScrollX = 0f
         overScrollY = 0f
         accumulatedTranslationX = 0f

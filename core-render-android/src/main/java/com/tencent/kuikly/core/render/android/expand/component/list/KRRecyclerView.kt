@@ -1001,7 +1001,7 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
                 ) {
                     if (isContentViewAttached) {
                         nativeGestureViewHashCodeSet.add(this.hashCode())
-                        fireOverScrollBeginDragEvent(offsetX, offsetY, overScrollStart)
+                        fireOverScrollBeginDragEvent(offsetX, offsetY)
                     }
                 }
 
@@ -1012,7 +1012,7 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
                     isDragging: Boolean
                 ) {
                     if (isContentViewAttached) { // setupAdapter调用后，RV不会立刻addView
-                        fireOverScrollEvent(offsetX, offsetY, overScrollStart, isDragging)
+                        fireOverScrollEvent(offsetX, offsetY, isDragging)
                     }
                 }
 
@@ -1030,8 +1030,7 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
                             offsetX,
                             offsetY,
                             velocityX,
-                            velocityY,
-                            overScrollStart
+                            velocityY
                         )
                     }
                 }
@@ -1051,7 +1050,7 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
         }
     }
 
-    private fun fireOverScrollBeginDragEvent(offsetX: Float, offsetY: Float, overScrollStart: Boolean) {
+    private fun fireOverScrollBeginDragEvent(offsetX: Float, offsetY: Float) {
         contentOffsetX = toOverScrollOffset(contentView,
             offsetX,
             !directionRow)
@@ -1072,7 +1071,6 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
     private fun fireOverScrollEvent(
         offsetX: Float,
         offsetY: Float,
-        overScrollStart: Boolean,
         isDragging: Boolean
     ) {
         this.isDragging = isDragging
@@ -1093,8 +1091,7 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
         offsetX: Float,
         offsetY: Float,
         velocityX: Float,
-        velocityY: Float,
-        overScrollStart: Boolean
+        velocityY: Float
     ) {
         this.isDragging = false
         contentOffsetX = toOverScrollOffset(contentView,

@@ -118,6 +118,21 @@ class KuiklyScrollInfo {
     internal var appleScrollViewOffsetJob: Job? = null
 
     /**
+     * Survives replacement of [appleScrollViewOffsetJob].
+     * A later `tryExpandStartSizeNoScroll(forceExpand = false)` cancels the previous job,
+     * so the requested flag is OR-merged here and cleared only after the winning job finishes
+     * its delay(s), when `scope == null`, or on [resetForNewScrollView] / reuse.
+     */
+    internal var pendingForceExpand: Boolean = false
+
+    /**
+     * Item count grew while native content size was clamped to the viewport (scroll range 0).
+     * Consumed and cleared after the non-lookahead measure pass so a scrollable list does not
+     * stay unscrollable for the 150ms alignment delay.
+     */
+    internal var pendingScrollRangeRestore: Boolean = false
+
+    /**
      * Coroutine scope
      */
     internal var scope: CoroutineScope? = null
@@ -205,6 +220,8 @@ class KuiklyScrollInfo {
         // Cancel and clear any pending tasks
         appleScrollViewOffsetJob?.cancel()
         appleScrollViewOffsetJob = null
+        pendingForceExpand = false
+        pendingScrollRangeRestore = false
 
         // Reset basic offset and scroll state
         ignoreScrollOffset = null

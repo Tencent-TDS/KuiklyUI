@@ -198,13 +198,15 @@ KRSchedulerTask KRRichTextShadow::TaskToMainQueueWhenWillSetShadowToView() {
     auto offsetX = context_thread_drawOffsetX_;
     auto measure_size = context_measure_size_;
     auto text_align = context_thread_text_align_;
-    return [self, typography, offsetY, offsetX, measure_size, text_align] {
+    auto layout_max_width_px = context_thread_layout_max_width_px_;
+    return [self, typography, offsetY, offsetX, measure_size, text_align, layout_max_width_px] {
         KRRichTextShadow *shadow = reinterpret_cast<KRRichTextShadow *>(self.get());
         shadow->SetMainThreadTypography(typography);
         shadow->main_thread_drawOffsetY_ = offsetY;
         shadow->main_thread_drawOffsetX_ = offsetX;
         shadow->main_thread_text_align_ = text_align;
         shadow->main_measure_size_ = measure_size;
+        shadow->main_thread_layout_max_width_px_ = layout_max_width_px;
     };
 }
 
@@ -668,10 +670,12 @@ OH_Drawing_Typography *KRRichTextShadow::BuildTextTypography(double constraint_w
                  */
                 OH_Drawing_TypographyTextSetHeightBehavior(typoStyle, TEXT_HEIGHT_DISABLE_ALL);
             }
-            // 设置文本垂直居中：API 20+ 系统支持 OH_Drawing_SetTypographyVerticalAlignment
+            // 设置文本垂直对齐：API 20+ 系统支持 OH_Drawing_SetTypographyVerticalAlignment（未设置默认 CENTER）
             // 弱符号检查：地址为 nullptr 表示当前系统不提供该接口，将回退到基线 work around
             if (&OH_Drawing_SetTypographyVerticalAlignment != nullptr) {
-                OH_Drawing_SetTypographyVerticalAlignment(typoStyle, TEXT_VERTICAL_ALIGNMENT_CENTER);
+                OH_Drawing_SetTypographyVerticalAlignment(
+                    typoStyle,
+                    kuikly::util::ConvertToTextVerticalAlignment(GetKRValue(u"verticalAlign", props_, props_)->toString()));
             }
             handler = CreateTypographyHandler(typoStyle);
         } else {
@@ -745,12 +749,14 @@ OH_Drawing_Typography *KRRichTextShadow::BuildTextTypography(double constraint_w
     }
     double maxWidth = constraint_width * dpi;
     OH_Drawing_TypographyLayout(typography_raw, maxWidth);
+    context_thread_layout_max_width_px_ = maxWidth;
     did_exceed_max_lines_ = OH_Drawing_TypographyDidExceedMaxLines(typography_raw);
     // 获取文本布局结果的宽高
-    auto height = OH_Drawing_TypographyGetHeight(typography_raw);
+    auto height = std::ceil(OH_Drawing_TypographyGetHeight(typography_raw));
     auto ouput_measure_height_ = height / dpi;
     auto longestLineWidth =
-        std::fmax(0, std::fmin(std::ceil(OH_Drawing_TypographyGetLongestLine(typography_raw)), maxWidth));
+        std::ceil(std::fmax(0, std::fmin(std::ceil(OH_Drawing_TypographyGetLongestLine(typography_raw)), maxWidth)));
+    
     context_thread_text_align_ = text_align;
     auto ouput_measure_width_ = (longestLineWidth / dpi);
 #ifndef NDEBUG
@@ -785,6 +791,7 @@ void KRRichTextShadow::ReleaseLastTypography() {
     context_thread_drawOffsetY_ = 0;
     context_thread_drawOffsetX_ = 0;
     context_thread_text_align_ = TEXT_ALIGN_LEFT;
+    context_thread_layout_max_width_px_ = 0.0;
     context_measure_size_ = KRSize(0, 0);
 }
 

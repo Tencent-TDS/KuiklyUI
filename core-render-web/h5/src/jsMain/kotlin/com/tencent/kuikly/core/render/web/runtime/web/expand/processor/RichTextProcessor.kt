@@ -339,6 +339,44 @@ object RichTextProcessor : IRichTextProcessor {
     }
 
     /**
+     * Whether text may trigger font fallback that increases real DOM line box height.
+     */
+    private fun hasFallbackRiskText(renderText: String): Boolean {
+        if (renderText.isEmpty()) {
+            return false
+        }
+        renderText.forEach { ch ->
+            val codePoint = ch.code
+            if (
+                codePoint in 0x2E80..0x9FFF || // CJK + Radicals + Symbols + Ideographs
+                codePoint in 0xF900..0xFAFF || // CJK Compatibility Ideographs
+                codePoint in 0xFF00..0xFFEF    // Full-width forms
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Use DOM measurement for texts that likely use fallback font metrics when lineHeight is unset.
+     */
+    private fun shouldUseDomMeasureForFallbackHeight(view: KRRichTextView, renderText: String): Boolean {
+        val style = view.ele.style
+        if (style.lineHeight.isNotEmpty()) {
+            return false
+        }
+
+        val fontFamily = style.fontFamily.lowercase()
+        val mayUseSystemFallback = fontFamily.isEmpty() || fontFamily.contains("system-ui")
+        if (!mayUseSystemFallback) {
+            return false
+        }
+
+        return hasFallbackRiskText(renderText)
+    }
+
+    /**
      * Calculate the actual space size occupied by the element using Canvas method
      *
      * @param constraintSize Constraint size
@@ -348,7 +386,7 @@ object RichTextProcessor : IRichTextProcessor {
         view: KRRichTextView,
         renderText: String
     ): SizeF {
-        if (!isSupportFontBoundingBox || isSupportLetterSpacing(view)) {
+        if (!isSupportFontBoundingBox || isSupportLetterSpacing(view) || shouldUseDomMeasureForFallbackHeight(view, renderText)) {
             // If this property is not supported, use the DOM method
             return calculateRenderViewSizeByDom(constraintSize, view, renderText)
         }
@@ -375,8 +413,8 @@ object RichTextProcessor : IRichTextProcessor {
             return cachedSize
         }
 
-        // No truncation or ellipsis when calculating actual size
-        style.whiteSpace = "pre-wrap"
+        // Canvas measurement does not read DOM layout, so do not touch the display element's
+        // white-space / max-width here; its line style is applied after measurement instead
         // canvas context
         val canvasCtx = getCanvasContext()
         // Default font family
@@ -435,12 +473,6 @@ object RichTextProcessor : IRichTextProcessor {
             return calculateRenderViewSizeByDom(constraintSize, view, renderText)
         }
 
-        // If new properties are supported, use canvas measurement values for calculation
-        if (constraintSize.width > 0) {
-            // If constraint size exists, use the constraint size
-            style.maxWidth = constraintSize.width.toPxF()
-        }
-
         Log.trace(
             "canvas measure size: ",
             ele.innerText,
@@ -464,6 +496,10 @@ object RichTextProcessor : IRichTextProcessor {
                 totalHeight
             }
             
+            // Apply line style to the display element, same as the cache-hit and DOM paths,
+            // otherwise lines(1) text keeps pre-wrap and may wrap instead of ellipsizing
+            setMultiLineStyle(view.numberOfLines, ele)
+
             val result = SizeF(realWidth, realHeight)
             // Cache the result
             TextMeasureCache.put(cacheKey, result)
@@ -576,7 +612,7 @@ object RichTextProcessor : IRichTextProcessor {
         // need to calculate width in segments, and consider height after line breaks. If there are
         // multiple child nodes, also need to calculate width in segments here, this will be
         // optimized later todo
-        return if ((useDomMeasure == true) || view.ele.children.length > 0) {
+        return if ((useDomMeasure == true) || view.ele.children.length > 0 || shouldUseDomMeasureForFallbackHeight(view, renderText)) {
             // There are child nodes, need to loop calculation, temporarily use Dom method for calculation
             calculateRenderViewSizeByDom(constraintSize, view, renderText)
         } else {

@@ -24,12 +24,13 @@ Kuikly 每个正式版本提供一份变更说明，其中包含三部分：
 
 - maven: https://repo1.maven.org/maven2/com/tencent/kuikly-open/ （2.5.0 版本后使用该 maven 源）
 - maven 镜像: https://mirrors.tencent.com/nexus/repository/maven-tencent/
-- cocoapods: https://cocoapods.org/pods/OpenKuiklyIOSRender
+- iOS Render: https://github.com/Tencent-TDS/KuiklyUI （`2.33.0` 起通过 GitHub git/tag 或 SPM 拉取；[CocoaPods 官方源](https://cocoapods.org/pods/OpenKuiklyIOSRender)在 `2.32.0` 之后不再支持）
 - ohpm: https://ohpm.openharmony.cn/#/cn/detail/@kuikly-open%2Frender
 
 ## 版本列表
 
 - [2.32.0](./2.32.0/changelog.md)（2026-11-16）
+- [2.31.0](./2.31.0/changelog.md)（2026-11-06）
 - [2.30.0](./2.30.0/changelog.md)（2026-10-26）
 - [2.29.0](./2.29.0/changelog.md)（2026-10-12）
 - [2.28.0](./2.28.0/changelog.md)（2026-09-16）

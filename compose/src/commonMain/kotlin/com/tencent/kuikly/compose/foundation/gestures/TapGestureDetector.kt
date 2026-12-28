@@ -36,10 +36,9 @@ import com.tencent.kuikly.compose.ui.util.fastAny
 import com.tencent.kuikly.compose.ui.util.fastForEach
 import com.tencent.kuikly.compose.platform.GlobalTapManager
 import com.tencent.kuikly.compose.platform.TapEventType
-import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 
 /**
  * Receiver scope for [detectTapGestures]'s `onPress` lambda. This offers
@@ -102,16 +101,10 @@ suspend fun PointerInputScope.detectTapGestures(
         GlobalTapManager.collectTap(it, this@detectTapGestures.layoutNode, TapEventType.TAP)
     }
 
-    // special signal to indicate to the sending side that it shouldn't intercept and consume
-    // cancel/up events as we're only require down events
-    val pressScope = PressGestureScopeImpl(this@detectTapGestures)
-
     awaitEachGesture {
         val down = awaitFirstDown()
         down.consume()
-        launch(start = CoroutineStart.UNDISPATCHED) {
-            pressScope.reset()
-        }
+        val pressScope = PressGestureScopeImpl(this@detectTapGestures)
         if (onPress !== NoPressGesture) launch {
             pressScope.onPress(down.position)
         }
@@ -125,21 +118,15 @@ suspend fun PointerInputScope.detectTapGestures(
                 waitForUpOrCancellation(down = down)
             }
             if (upOrCancel == null) {
-                launch {
-                    pressScope.cancel() // tap-up was canceled
-                }
+                pressScope.cancel() // tap-up was canceled
             } else {
                 upOrCancel.consume()
-                launch {
-                    pressScope.release()
-                }
+                pressScope.release()
             }
         } catch (_: PointerEventTimeoutCancellationException) {
             onLongPress?.invoke(down.position)
             consumeUntilUp()
-            launch {
-                pressScope.release()
-            }
+            pressScope.release()
         }
 
         if (upOrCancel != null) {
@@ -154,11 +141,9 @@ suspend fun PointerInputScope.detectTapGestures(
                     proxyOnTap?.invoke(upOrCancel.position) // no valid second tap started
                 } else {
                     // Second tap down detected
-                    launch(start = CoroutineStart.UNDISPATCHED) {
-                        pressScope.reset()
-                    }
+                    val secondPressScope = PressGestureScopeImpl(this@detectTapGestures)
                     if (onPress !== NoPressGesture) {
-                        launch { pressScope.onPress(secondDown.position) }
+                        launch { secondPressScope.onPress(secondDown.position) }
                     }
 
                     try {
@@ -167,14 +152,10 @@ suspend fun PointerInputScope.detectTapGestures(
                             val secondUp = waitForUpOrCancellation(down = secondDown)
                             if (secondUp != null) {
                                 secondUp.consume()
-                                launch {
-                                    pressScope.release()
-                                }
+                                secondPressScope.release()
                                 onDoubleTap(secondUp.position)
                             } else {
-                                launch {
-                                    pressScope.cancel()
-                                }
+                                secondPressScope.cancel()
                                 proxyOnTap?.invoke(upOrCancel.position)
                             }
                         }
@@ -186,9 +167,7 @@ suspend fun PointerInputScope.detectTapGestures(
                         // notify for the long press
                         onLongPress?.invoke(secondDown.position)
                         consumeUntilUp()
-                        launch {
-                            pressScope.release()
-                        }
+                        secondPressScope.release()
                     }
                 }
             }
@@ -242,14 +221,10 @@ internal suspend fun PointerInputScope.detectTapAndPress(
         GlobalTapManager.collectTap(it, this@detectTapAndPress.layoutNode, TapEventType.TAP)
     }
 
-    val pressScope = PressGestureScopeImpl(this)
     coroutineScope {
         awaitEachGesture {
-            launch(start = CoroutineStart.UNDISPATCHED) {
-                pressScope.reset()
-            }
-
             val down = awaitFirstDown().also { it.consume() }
+            val pressScope = PressGestureScopeImpl(this@detectTapAndPress)
 
             if (onPress !== NoPressGesture) {
                 launch {
@@ -259,14 +234,10 @@ internal suspend fun PointerInputScope.detectTapAndPress(
 
             val up = waitForUpOrCancellation(down = down)
             if (up == null) {
-                launch {
-                    pressScope.cancel() // tap-up was canceled
-                }
+                pressScope.cancel() // tap-up was canceled
             } else {
                 up.consume()
-                launch {
-                    pressScope.release()
-                }
+                pressScope.release()
                 onTapProxy?.invoke(up.position)
             }
         }
@@ -369,37 +340,20 @@ suspend fun AwaitPointerEventScope.waitForUpOrCancellation(
 internal class PressGestureScopeImpl(
     density: Density
 ) : PressGestureScope, Density by density {
-    private var isReleased = false
-    private var isCanceled = false
-    private val mutex = Mutex(locked = false)
+    private val releaseDeferred = CompletableDeferred<Boolean>()
 
     /**
      * Called when a gesture has been canceled.
      */
     fun cancel() {
-        isCanceled = true
-        if (mutex.isLocked) {
-            mutex.unlock()
-        }
+        releaseDeferred.complete(false)
     }
 
     /**
      * Called when all pointers are up.
      */
     fun release() {
-        isReleased = true
-        if (mutex.isLocked) {
-            mutex.unlock()
-        }
-    }
-
-    /**
-     * Called when a new gesture has started.
-     */
-    suspend fun reset() {
-        mutex.lock()
-        isReleased = false
-        isCanceled = false
+        releaseDeferred.complete(true)
     }
 
     override suspend fun awaitRelease() {
@@ -408,11 +362,5 @@ internal class PressGestureScopeImpl(
         }
     }
 
-    override suspend fun tryAwaitRelease(): Boolean {
-        if (!isReleased && !isCanceled) {
-            mutex.lock()
-            mutex.unlock()
-        }
-        return isReleased
-    }
+    override suspend fun tryAwaitRelease(): Boolean = releaseDeferred.await()
 }

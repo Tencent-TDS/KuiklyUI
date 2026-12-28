@@ -35,6 +35,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sign
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.math.tan
 
 private typealias CanvasOp = PathApi.() -> Unit
@@ -245,6 +246,109 @@ class KuiklyPath : Path {
                 expandRect(rect)
             }
         }
+
+        /**
+         * 二次贝塞尔曲线在某一轴上的解析极值点参数，即 `B'(t) = 0` 在 (0, 1) 内的根。
+         *
+         * 控制点通常不在曲线上，用控制点扩展包围盒会得到偏大的结果；
+         * 只有曲线自身的极值点（外加两个端点）才能给出紧确的包围盒。
+         */
+        private inline fun quadraticBezierExtrema(
+            p0: Float,
+            p1: Float,
+            p2: Float,
+            action: (Float) -> Unit
+        ) {
+            val denominator = p0 - 2f * p1 + p2
+            if (denominator == 0f) return
+            val t = (p0 - p1) / denominator
+            if (t > 0f && t < 1f) action(t)
+        }
+
+        /**
+         * 三次贝塞尔曲线在某一轴上的解析极值点参数，即 `B'(t) = 0` 在 (0, 1) 内的根。
+         * 导数是一元二次方程，退化为一元一次时按一次求解。
+         */
+        private inline fun cubicBezierExtrema(
+            p0: Float,
+            p1: Float,
+            p2: Float,
+            p3: Float,
+            action: (Float) -> Unit
+        ) {
+            val a = -p0 + 3f * p1 - 3f * p2 + p3
+            val b = 2f * (p0 - 2f * p1 + p2)
+            val c = p1 - p0
+            if (a == 0f) {
+                if (b != 0f) {
+                    val t = -c / b
+                    if (t > 0f && t < 1f) action(t)
+                }
+                return
+            }
+            val discriminant = b * b - 4f * a * c
+            if (discriminant < 0f) return
+            val root = sqrt(discriminant)
+            // 稳定写法：a 很小时 (-b ± root) 会出现相消误差，q 用同号相加避免丢精度。
+            val q = -0.5f * (b + (if (b >= 0f) root else -root))
+            if (q == 0f) return
+            val t1 = q / a
+            val t2 = c / q
+            if (t1 > 0f && t1 < 1f) action(t1)
+            if (t2 > 0f && t2 < 1f) action(t2)
+        }
+
+        private fun quadraticBezierAt(p0: Float, p1: Float, p2: Float, t: Float): Float {
+            val mt = 1f - t
+            return mt * mt * p0 + 2f * mt * t * p1 + t * t * p2
+        }
+
+        private fun cubicBezierAt(p0: Float, p1: Float, p2: Float, p3: Float, t: Float): Float {
+            val mt = 1f - t
+            return mt * mt * mt * p0 + 3f * mt * mt * t * p1 +
+                3f * mt * t * t * p2 + t * t * t * p3
+        }
+
+        /**
+         * 按曲线极值点扩展包围盒。两个端点在调用方已扩展，这里只补曲线自身的极值点。
+         * x、y 两个方向的极值点参数互相独立，因此分别求解。
+         */
+        private fun MutableRect.expandQuadraticBezier(
+            x0: Float,
+            y0: Float,
+            x1: Float,
+            y1: Float,
+            x2: Float,
+            y2: Float
+        ) {
+            fun expandAt(t: Float) {
+                expandPoint(quadraticBezierAt(x0, x1, x2, t), quadraticBezierAt(y0, y1, y2, t))
+            }
+            // x、y 的极值点参数互相独立，但落到的都是同一条曲线上的点，扩展逻辑完全一致。
+            quadraticBezierExtrema(x0, x1, x2) { expandAt(it) }
+            quadraticBezierExtrema(y0, y1, y2) { expandAt(it) }
+        }
+
+        private fun MutableRect.expandCubicBezier(
+            x0: Float,
+            y0: Float,
+            x1: Float,
+            y1: Float,
+            x2: Float,
+            y2: Float,
+            x3: Float,
+            y3: Float
+        ) {
+            fun expandAt(t: Float) {
+                expandPoint(
+                    cubicBezierAt(x0, x1, x2, x3, t),
+                    cubicBezierAt(y0, y1, y2, y3, t)
+                )
+            }
+            // 同二次曲线：两个方向的极值点落在同一条曲线上，扩展逻辑一致。
+            cubicBezierExtrema(x0, x1, x2, x3) { expandAt(it) }
+            cubicBezierExtrema(y0, y1, y2, y3) { expandAt(it) }
+        }
     }
 
     private val ops = mutableListOf<CanvasOp>()
@@ -277,10 +381,10 @@ class KuiklyPath : Path {
         get() = ops.isEmpty()
 
     override fun moveTo(x: Float, y: Float) {
-        if (isEmpty) {
-            startX = x
-            startY = y
-        }
+        // moveTo 总是开始一个新的子路径，close() 应当回到这个子路径的起点，
+        // 而不是第一个子路径的起点（多子路径下会算错后续曲线的起点）。
+        startX = x
+        startY = y
         currentX = x
         currentY = y
         bounds.expandPoint(x, y)
@@ -303,9 +407,11 @@ class KuiklyPath : Path {
     }
 
     override fun quadraticBezierTo(x1: Float, y1: Float, x2: Float, y2: Float) {
+        val x0 = currentX
+        val y0 = currentY
         currentX = x2
         currentY = y2
-        bounds.expandPoint(x1, y1) // FIXME: 直接用控制点坐标是不对的，应该换算为解析式的极值点
+        bounds.expandQuadraticBezier(x0, y0, x1, y1, x2, y2)
         bounds.expandPoint(x2, y2)
         ops += {
             quadraticCurveTo(
@@ -322,10 +428,11 @@ class KuiklyPath : Path {
     }
 
     override fun cubicTo(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
+        val x0 = currentX
+        val y0 = currentY
         currentX = x3
         currentY = y3
-        bounds.expandPoint(x1, y1) // FIXME: 直接用控制点坐标是不对的，应该换算为解析式的极值点
-        bounds.expandPoint(x2, y2) // FIXME: 直接用控制点坐标是不对的，应该换算为解析式的极值点
+        bounds.expandCubicBezier(x0, y0, x1, y1, x2, y2, x3, y3)
         bounds.expandPoint(x3, y3)
         ops += {
             bezierCurveTo(
@@ -368,7 +475,8 @@ class KuiklyPath : Path {
         val center = rect.center
         val startPoint = center + pointOfArc(radiusX, radiusY, startAngleDegrees)
         val endPoint = center + pointOfArc(radiusX, radiusY, startAngleDegrees + sweepAngleDegrees)
-        if (isEmpty) {
+        // forceMoveTo 会新起一个子路径，起点是圆弧的起点；这与 isEmpty 同样需要重置 startX/startY。
+        if (forceMoveTo || isEmpty) {
             startX = startPoint.x
             startY = startPoint.y
         }
@@ -409,19 +517,21 @@ class KuiklyPath : Path {
     }
 
     override fun addRect(rect: Rect) {
-        val originalX = currentX
-        val originalY = currentY
+        val startX = (rect.left + rect.right) * 0.5f // 从顶边中点开始画，避免strokeJoin问题
+        val startY = rect.top
+        this.startX = startX
+        this.startY = startY
+        currentX = startX
+        currentY = startY
         bounds.expandRect(rect)
         ops += {
-            val startX = (rect.left + rect.right) * 0.5f // 从顶边中点开始画，避免strokeJoin问题
-            moveTo((offsetX + startX) / densityValue, (offsetY + rect.top) / densityValue)
+            moveTo((offsetX + startX) / densityValue, (offsetY + startY) / densityValue)
             lineTo((offsetX + rect.right) / densityValue, (offsetY + rect.top) / densityValue)
             lineTo((offsetX + rect.right) / densityValue, (offsetY + rect.bottom) / densityValue)
             lineTo((offsetX + rect.left) / densityValue, (offsetY + rect.bottom) / densityValue)
             lineTo((offsetX + rect.left) / densityValue, (offsetY + rect.top) / densityValue)
-            lineTo((offsetX + startX) / densityValue, (offsetY + rect.top) / densityValue)
-            // move back to the original position
-            moveTo((offsetX + originalX) / densityValue, (offsetY + originalY) / densityValue)
+            lineTo((offsetX + startX) / densityValue, (offsetY + startY) / densityValue)
+            closePath()
         }
     }
 
@@ -434,14 +544,17 @@ class KuiklyPath : Path {
     )
 
     override fun addArc(oval: Rect, startAngleDegrees: Float, sweepAngleDegrees: Float) {
-        val originalX = currentX
-        val originalY = currentY
         val radiusX = oval.width * 0.5f
         val radiusY = oval.height * 0.5f
         val center = oval.center
+        val startPoint = center + pointOfArc(radiusX, radiusY, startAngleDegrees)
+        val endPoint = center + pointOfArc(radiusX, radiusY, startAngleDegrees + sweepAngleDegrees)
+        startX = startPoint.x
+        startY = startPoint.y
+        currentX = endPoint.x
+        currentY = endPoint.y
         bounds.expandArc(oval, startAngleDegrees, sweepAngleDegrees)
         if ((radiusX - radiusY).isZero()) {
-            val startPoint = center + pointOfArc(radiusX, radiusY, startAngleDegrees)
             ops += {
                 moveTo(
                     (offsetX + startPoint.x) / densityValue,
@@ -454,7 +567,6 @@ class KuiklyPath : Path {
                     startAngleDegrees,
                     sweepAngleDegrees
                 )
-                moveTo((offsetX + originalX) / densityValue, (offsetY + originalY) / densityValue)
             }
         } else {
             ops += {
@@ -467,23 +579,26 @@ class KuiklyPath : Path {
                     sweepAngleDegrees,
                     true
                 )
-                moveTo((offsetX + originalX) / densityValue, (offsetY + originalY) / densityValue)
             }
         }
     }
 
     override fun addRoundRect(roundRect: RoundRect) {
-        val originalX = currentX
-        val originalY = currentY
         val topLeftRadius = roundRect.topLeftCornerRadius.radius
         val topRightRadius = roundRect.topRightCornerRadius.radius
         val bottomRightRadius = roundRect.bottomRightCornerRadius.radius
         val bottomLeftRadius = roundRect.bottomLeftCornerRadius.radius
+        val startX = roundRect.left
+        val startY = roundRect.top + topLeftRadius
+        this.startX = startX
+        this.startY = startY
+        currentX = startX
+        currentY = startY
         bounds.expandRect(roundRect.boundingRect)
         ops += {
             moveTo(
-                (offsetX + roundRect.left) / densityValue,
-                (offsetY + roundRect.top + topLeftRadius) / densityValue
+                (offsetX + startX) / densityValue,
+                (offsetY + startY) / densityValue
             )
             arc(
                 (offsetX + roundRect.left + topLeftRadius) / densityValue,
@@ -530,10 +645,10 @@ class KuiklyPath : Path {
                 false
             )
             lineTo(
-                (offsetX + roundRect.left) / densityValue,
-                (offsetY + roundRect.top + topLeftRadius) / densityValue
+                (offsetX + startX) / densityValue,
+                (offsetY + startY) / densityValue
             )
-            moveTo((offsetX + originalX) / densityValue, (offsetY + originalY) / densityValue)
+            closePath()
         }
     }
 
@@ -541,8 +656,11 @@ class KuiklyPath : Path {
         if (path !is KuiklyPath) {
             throw IllegalArgumentException("require KuiklyPath, but got ${path::class.simpleName}")
         }
-        val originalX = currentX
-        val originalY = currentY
+        if (path.isEmpty) return
+        startX = path.startX + offset.x
+        startY = path.startY + offset.y
+        currentX = path.currentX + offset.x
+        currentY = path.currentY + offset.y
         bounds.expandRect(path.getBounds().translate(offset))
         ops += {
             // offset the path
@@ -552,8 +670,7 @@ class KuiklyPath : Path {
             path.draw(this, densityValue)
             // restore the path
             path.offsetX -= offsetX + offset.x
-            path.offsetY -= offsetX + offset.y
-            moveTo((offsetX + originalX) / densityValue, (offsetY + originalY) / densityValue)
+            path.offsetY -= offsetY + offset.y
         }
     }
 
@@ -576,6 +693,12 @@ class KuiklyPath : Path {
 
     override fun translate(offset: Offset) {
         bounds.offset(offset.x, offset.y)
+        // 画笔位置随之平移，后续指令的起点必须跟着走，否则以当前点（或 close 起点）为 p0 的
+        // 曲线会用平移前的坐标算极值，包围盒偏小。
+        currentX += offset.x
+        currentY += offset.y
+        startX += offset.x
+        startY += offset.y
         offsetX += offset.x
         offsetY += offset.y
         ops += {

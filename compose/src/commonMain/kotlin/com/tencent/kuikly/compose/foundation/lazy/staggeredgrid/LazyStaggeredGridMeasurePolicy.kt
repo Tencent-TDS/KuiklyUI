@@ -24,6 +24,7 @@ import com.tencent.kuikly.compose.foundation.layout.calculateEndPadding
 import com.tencent.kuikly.compose.foundation.layout.calculateStartPadding
 import com.tencent.kuikly.compose.foundation.lazy.layout.LazyLayoutMeasureScope
 import com.tencent.kuikly.compose.foundation.lazy.layout.calculateLazyLayoutPinnedIndices
+import com.tencent.kuikly.compose.scroller.consumePendingScrollRangeRestore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.tencent.kuikly.compose.ui.unit.Constraints
@@ -124,6 +125,7 @@ internal fun rememberStaggeredGridMeasurePolicy(
 //                graphicsContext = graphicsContext
             )
         state.applyMeasureResult(measureResult)
+        state.consumePendingScrollRangeRestore(measureResult.canScrollForward)
         measureResult
     }
 }

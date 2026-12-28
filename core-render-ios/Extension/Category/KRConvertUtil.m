@@ -1209,6 +1209,9 @@ const NSString *lineargradientPrefix = @"linear-gradient(";
         return;
     }
 
+    // 对齐 Android/Web 预乘插值效果，消除透明黑等全透明色标在过渡区发暗的问题
+    [self hr_normalizeTransparentGradientCGColors:colors locations:locations];
+
     // 3. 计算渐变起点和终点
     CGPoint startPoint = CGPointZero;
     CGPoint endPoint = CGPointZero;
@@ -1245,6 +1248,170 @@ const NSString *lineargradientPrefix = @"linear-gradient(";
 }
 
 #endif
+
+// 目的：安全提取任意色彩空间 CGColor 的 RGBA 分量，供全透明判定与 RGB 对比使用
+// 思路：RGB（>=4分量）与 Monochrome（如 clearColor 仅 2 分量）直接读取避免色彩空间偏移和额外分配，其余回退转到 DeviceRGB
+static BOOL KRConvertCGColorToRGBA(CGColorRef cgColor, CGFloat *r, CGFloat *g, CGFloat *b, CGFloat *a) {
+    if (!cgColor) {
+        return NO;
+    }
+    CGColorSpaceRef space = CGColorGetColorSpace(cgColor);
+    CGColorSpaceModel model = space ? CGColorSpaceGetModel(space) : kCGColorSpaceModelUnknown;
+    const CGFloat *components = CGColorGetComponents(cgColor);
+    size_t count = CGColorGetNumberOfComponents(cgColor);
+    if (model == kCGColorSpaceModelRGB && count >= 4) {
+        *r = components[0];
+        *g = components[1];
+        *b = components[2];
+        *a = components[3];
+        return YES;
+    }
+    if (model == kCGColorSpaceModelMonochrome && count >= 2) {
+        *r = components[0];
+        *g = components[0];
+        *b = components[0];
+        *a = components[1];
+        return YES;
+    }
+    CGColorSpaceRef rgbSpace = CGColorSpaceCreateDeviceRGB();
+    CGColorRef rgbColor = CGColorCreateCopyByMatchingToColorSpace(rgbSpace, kCGRenderingIntentDefault, cgColor, NULL);
+    CGColorSpaceRelease(rgbSpace);
+    if (rgbColor) {
+        const CGFloat *rgbComponents = CGColorGetComponents(rgbColor);
+        size_t rgbCount = CGColorGetNumberOfComponents(rgbColor);
+        BOOL ok = NO;
+        if (rgbCount >= 4) {
+            *r = rgbComponents[0];
+            *g = rgbComponents[1];
+            *b = rgbComponents[2];
+            *a = rgbComponents[3];
+            ok = YES;
+        }
+        CGColorRelease(rgbColor);
+        return ok;
+    }
+    return NO;
+}
+
+// 目的：判断两个色标的 RGB 是否可视为相同，用于决定是否需要同 location 拆分或跳过无意义改写
+// 思路：统一转为 RGBA 后按容差（1e-4，远小于 1/255）比较，避免浮点误差导致误判
+static BOOL KRConvertCGColorHasSameRGB(CGColorRef lhs, CGColorRef rhs) {
+    CGFloat lr = 0, lg = 0, lb = 0, la = 0;
+    CGFloat rr = 0, rg = 0, rb = 0, ra = 0;
+    if (!KRConvertCGColorToRGBA(lhs, &lr, &lg, &lb, &la) ||
+        !KRConvertCGColorToRGBA(rhs, &rr, &rg, &rb, &ra)) {
+        return NO;
+    }
+    const CGFloat kEpsilon = 1e-4;
+    return fabs(lr - rr) <= kEpsilon && fabs(lg - rg) <= kEpsilon && fabs(lb - rb) <= kEpsilon;
+}
+
+// 目的：使 iOS/macOS 非预乘 Alpha 插值在存在全透明端点时与 Android/Web 预乘插值保持一致
+// 思路：不改动系统原生渐变 API，仅利用 alpha == 0 时改写 RGB 对端点本身无副作用的特性，
+//       在紧邻区间 [i-1, i] / [i, i+1] 内令透明端点 RGB 与相邻可见端点一致，使两套公式退化为恒等
++ (void)hr_normalizeTransparentGradientCGColors:(NSMutableArray *)cgColors
+                                      locations:(NSMutableArray<NSNumber *> *)locations {
+    if (!cgColors || !locations || cgColors.count < 2 || cgColors.count != locations.count) {
+        return;
+    }
+    NSUInteger count = cgColors.count;
+    // 零分配快路径：仅在首次需要改写时分配结果数组，避免无透明色标或已对齐场景产生额外内存开销
+    NSMutableArray *resultColors = nil;
+    NSMutableArray<NSNumber *> *resultLocations = nil;
+
+    for (NSUInteger i = 0; i < count; i++) {
+        CGColorRef current = (__bridge CGColorRef)cgColors[i];
+        CGFloat cr = 0, cg = 0, cb = 0, ca = 0;
+        // 非全透明色标本身携带真实颜色，改写 RGB 会破坏业务意图，直接保留
+        if (!KRConvertCGColorToRGBA(current, &cr, &cg, &cb, &ca) || ca > 0.0) {
+            if (resultColors) {
+                [resultColors addObject:cgColors[i]];
+                [resultLocations addObject:locations[i]];
+            }
+            continue;
+        }
+
+        // 仅检查紧邻色标（i - 1 / i + 1）：若紧邻也是全透明，对应区间恒透明不可见，无需向外扫描
+        CGColorRef prevVisible = NULL;
+        if (i > 0) {
+            CGColorRef prev = (__bridge CGColorRef)cgColors[i - 1];
+            CGFloat pr = 0, pg = 0, pb = 0, pa = 0;
+            if (KRConvertCGColorToRGBA(prev, &pr, &pg, &pb, &pa) && pa > 0.0) {
+                prevVisible = prev;
+            }
+        }
+        CGColorRef nextVisible = NULL;
+        if (i + 1 < count) {
+            CGColorRef next = (__bridge CGColorRef)cgColors[i + 1];
+            CGFloat nr = 0, ng = 0, nb = 0, na = 0;
+            if (KRConvertCGColorToRGBA(next, &nr, &ng, &nb, &na) && na > 0.0) {
+                nextVisible = next;
+            }
+        }
+
+        // 两侧均为可见色且 RGB 不同时，单个透明节点无法同时满足左右两个区间，需在同 location 拆分
+        BOOL needSplit = (prevVisible != NULL && nextVisible != NULL && !KRConvertCGColorHasSameRGB(prevVisible, nextVisible));
+        CGColorRef singleTarget = NULL;
+        if (!needSplit) {
+            // 仅单侧可见，或两侧可见且 RGB 相同，原地替换为单一目标 RGB 即可
+            if (prevVisible != NULL) {
+                singleTarget = prevVisible;
+            } else if (nextVisible != NULL) {
+                singleTarget = nextVisible;
+            }
+        }
+
+        BOOL changed = needSplit || (singleTarget != NULL && !KRConvertCGColorHasSameRGB(current, singleTarget));
+        if (!changed) {
+            if (resultColors) {
+                [resultColors addObject:cgColors[i]];
+                [resultLocations addObject:locations[i]];
+            }
+            continue;
+        }
+
+        if (!resultColors) {
+            resultColors = [NSMutableArray arrayWithCapacity:count + 1];
+            resultLocations = [NSMutableArray arrayWithCapacity:count + 1];
+            for (NSUInteger j = 0; j < i; j++) {
+                [resultColors addObject:cgColors[j]];
+                [resultLocations addObject:locations[j]];
+            }
+        }
+
+        NSNumber *stop = locations[i];
+        // 使用 CGColorCreateCopyWithAlpha 保留邻居原有色彩空间（如 sRGB / Display P3），避免跨空间偏色
+        if (needSplit) {
+            CGColorRef leftCopy = CGColorCreateCopyWithAlpha(prevVisible, 0.0);
+            CGColorRef rightCopy = CGColorCreateCopyWithAlpha(nextVisible, 0.0);
+            if (leftCopy && rightCopy) {
+                [resultColors addObject:CFBridgingRelease(leftCopy)];
+                [resultLocations addObject:stop];
+                [resultColors addObject:CFBridgingRelease(rightCopy)];
+                [resultLocations addObject:stop];
+            } else {
+                if (leftCopy) CGColorRelease(leftCopy);
+                if (rightCopy) CGColorRelease(rightCopy);
+                [resultColors addObject:cgColors[i]];
+                [resultLocations addObject:stop];
+            }
+        } else {
+            CGColorRef targetCopy = CGColorCreateCopyWithAlpha(singleTarget, 0.0);
+            if (targetCopy) {
+                [resultColors addObject:CFBridgingRelease(targetCopy)];
+                [resultLocations addObject:stop];
+            } else {
+                [resultColors addObject:cgColors[i]];
+                [resultLocations addObject:stop];
+            }
+        }
+    }
+
+    if (resultColors) {
+        [cgColors setArray:resultColors];
+        [locations setArray:resultLocations];
+    }
+}
 
 + (UIColor *)clampSelectionColorAlpha:(UIColor *)color {
     if (!color) return nil;

@@ -15,8 +15,14 @@
 
 package com.tencent.kuikly.core.views.shadow
 
+import com.tencent.kuikly.core.base.AbstractBaseView
+import com.tencent.kuikly.core.base.PagerScope
 import com.tencent.kuikly.core.base.Shadow
 import com.tencent.kuikly.core.base.Size
+import com.tencent.kuikly.core.base.ViewConst
+import com.tencent.kuikly.core.views.FontStyle
+import com.tencent.kuikly.core.views.FontWeight
+import com.tencent.kuikly.core.views.TextConst
 
 open class TextShadow(pagerId: String, viewRef: Int, viewName: String) : Shadow(
     pagerId, viewRef,
@@ -63,5 +69,50 @@ open class TextShadow(pagerId: String, viewRef: Int, viewName: String) : Shadow(
 
     private fun markNotDirty() {
         isDirty = false
+    }
+
+    companion object {
+        /**
+         * 内部使用：测量单行文本尺寸（单位 dp）。
+         */
+        fun measureOnce(
+            scope: PagerScope,
+            text: String,
+            fontSize: Float,
+            fontStyle: FontStyle = FontStyle.NORMAL,
+            fontWeight: FontWeight = FontWeight.NORMAL,
+            fontFamily: String = ""
+        ): Size = measureOnce(
+            scope.pagerId,
+            AbstractBaseView.allocateNativeRef(),
+            text,
+            fontSize,
+            fontStyle,
+            fontWeight,
+            fontFamily
+        )
+
+        internal fun measureOnce(
+            pagerId: String,
+            ref: Int,
+            text: String,
+            fontSize: Float,
+            fontStyle: FontStyle,
+            fontWeight: FontWeight,
+            fontFamily: String
+        ): Size {
+            val shadow = TextShadow(pagerId, ref, ViewConst.TYPE_RICH_TEXT)
+            return try {
+                shadow.setProp("text", text)
+                shadow.setProp(TextConst.FONT_STYLE, fontStyle.value)
+                shadow.setProp(TextConst.FONT_WEIGHT, fontWeight.value)
+                shadow.setProp(TextConst.FONT_SIZE, fontSize)
+                shadow.setProp(TextConst.TEXT_USE_DP_FONT_SIZE_DIM, 1)
+                if (fontFamily.isNotEmpty()) shadow.setProp(TextConst.FONT_FAMILY, fontFamily)
+                shadow.calculateRenderViewSize(100000f, 100000f)
+            } finally {
+                shadow.removeFromParentComponent()
+            }
+        }
     }
 }

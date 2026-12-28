@@ -188,6 +188,13 @@ class KRRichTextShadow : public IKRRenderShadowExport {
     KRSize MainMeasureSize() {
         return main_measure_size_;
     }
+    double MainThreadLayoutMaxWidthPx() const {
+        return main_thread_layout_max_width_px_;
+    }
+    // 绘制期按实际 frameWidth 重排后同步更新已排版宽度，避免后续重绘重复触发 relayout。
+    void UpdateMainThreadLayoutMaxWidthPx(double width_px) {
+        main_thread_layout_max_width_px_ = width_px;
+    }
     
     bool DidExceedMaxLines(){
         return did_exceed_max_lines_;
@@ -290,6 +297,8 @@ class KRRichTextShadow : public IKRRenderShadowExport {
     float main_thread_drawOffsetY_ = 0;
     OH_Drawing_TextAlign context_thread_text_align_ = TEXT_ALIGN_LEFT;
     OH_Drawing_TextAlign main_thread_text_align_ = TEXT_ALIGN_LEFT;
+    double context_thread_layout_max_width_px_ = 0.0;
+    double main_thread_layout_max_width_px_ = 0.0;
 
     KRSize context_measure_size_;
     KRSize main_measure_size_;

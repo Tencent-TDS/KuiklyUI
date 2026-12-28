@@ -305,6 +305,7 @@ export const zhSidebar = sidebar({
             text: "公众号文章",
             collapsible: false,
             children: [
+                "从课题到社区：Kuikly 与犀牛鸟计划的开源共建.md",
                 "长小牛 × 腾讯Kuikly：金融类AI APP三端跨平台架构落地实践.md",
                 "Kotlin 15 周年 × Kuikly 生态日｜一场关于跨端与 AI 的技术盛宴.md",
                 "iPhone Duo来了，腾讯 Kuikly 助 App 从容适配.md",
@@ -340,6 +341,7 @@ export const zhSidebar = sidebar({
             children: [
                 "README.md",
                 { text: "2.32.0", link: "/ChangeLog/2.32.0/changelog.md" },
+                { text: "2.31.0", link: "/ChangeLog/2.31.0/changelog.md" },
                 { text: "2.30.0", link: "/ChangeLog/2.30.0/changelog.md" },
                 { text: "2.29.0", link: "/ChangeLog/2.29.0/changelog.md" },
                 { text: "2.28.0", link: "/ChangeLog/2.28.0/changelog.md" },

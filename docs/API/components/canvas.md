@@ -248,6 +248,8 @@
 
 | 值  | 描述     |
 |:----|:-------|
+| EXTRALIGHT | 特细（200） |
+| LIGHT | 细体（300） |
 | NORMAL | 正常（400） |
 | MEDIUM | 中等（500） |
 | SEMIBOLD | 半粗（600） |
@@ -281,7 +283,7 @@
 |:----|:-------|:--|
 | text | 文本  | String |
 | x | 文本位置的坐标x  | Float |
-| y | 文本位置的坐标y  | Float |
+| y | 文本基线位置的坐标y  | Float |
 
 ### strokeText
 
@@ -291,7 +293,11 @@
 |:----|:-------|:--|
 | text | 描边文本  | String |
 | x | 描边位置的坐标x  | Float |
-| y | 描边位置的坐标y  | Float |
+| y | 描边文本基线位置的坐标y  | Float |
+
+::: tip iOS 基线对齐变更（2.33.0+）
+自 **2.33.0** 起，iOS 端 `fillText` / `strokeText` 的 `y` 坐标与 Android、HarmonyOS、H5 统一为字母基线（alphabetic baseline）。2.33.0 之前版本渲染位置比传入的 `y` 偏高约 2pt（16pt 字号下），升级后存量 iOS Canvas 文本会下移至基线位置。
+:::
 
 ## 图像绘制
 

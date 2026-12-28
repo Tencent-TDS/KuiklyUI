@@ -227,7 +227,7 @@ class KRRichTextBuilder(private val kuiklyContext: IKuiklyRenderContext?) {
             textSpans.add(LetterSpacingSpan(spanProps.letterSpacing))
         }
         if (spanProps.lineHeight != KRTextProps.UNSET_LINE_HEIGHT) {
-            textSpans.add(HRLineHeightSpan(spanProps.lineHeight.toInt()))
+            textSpans.add(HRLineHeightSpan(spanProps.lineHeight.toInt(), spanProps.verticalAlign))
         }
         return textSpans
     }
@@ -255,6 +255,7 @@ class TextSpanProps(
     val letterSpacing: Float
     val textDecoration: String
     val lineHeight: Float
+    internal val verticalAlign: KRVerticalAlign? = defaultProps.verticalAlign
     val backgroundImage: String
     val backgroundColor: Int
     var textShadow: BoxShadow? = null
@@ -450,7 +451,21 @@ class FontFamilySpan(fontFamily: String, typeFaceLoader: TypeFaceLoader?) : Type
     }
 }
 
+/**
+ * 仅在绘制阶段调整基线偏移，不参与 StaticLayout 测量/断行，配合 [KRRichTextShadow] 按行生效。
+ */
+internal class LineVerticalAlignSpan(private val shiftPx: Int) : CharacterStyle(), UpdateAppearance {
+    override fun updateDrawState(tp: TextPaint) {
+        tp.baselineShift += shiftPx
+    }
+}
+
 class HRLineHeightSpan(internal val height: Int) : LineHeightSpan {
+    private var align: KRVerticalAlign? = null
+
+    internal constructor(height: Int, align: KRVerticalAlign?) : this(height) {
+        this.align = align
+    }
 
     override fun chooseHeight(
         text: CharSequence?,
@@ -460,9 +475,16 @@ class HRLineHeightSpan(internal val height: Int) : LineHeightSpan {
         lineHeight: Int,
         fm: Paint.FontMetricsInt
     ) {
-        val additional: Int = height - (-fm.top + fm.bottom)
-        fm.top -= ceil((additional / 2.0f).toDouble()).toInt()
-        fm.bottom += floor((additional / 2.0f).toDouble()).toInt()
+        val additional = height - (-fm.top + fm.bottom)
+        // 行高不大于字体自然高度时保持居中压缩，避免单侧扣减导致负 bottom 或 top > bottom
+        when {
+            additional > 0 && align == KRVerticalAlign.TOP -> fm.bottom += additional
+            additional > 0 && align == KRVerticalAlign.BOTTOM -> fm.top -= additional
+            else -> {
+                fm.top -= ceil((additional / 2.0f).toDouble()).toInt()
+                fm.bottom += floor((additional / 2.0f).toDouble()).toInt()
+            }
+        }
         fm.ascent = fm.top
         fm.descent = fm.bottom
     }
@@ -609,4 +631,21 @@ class KRPlaceholderSpan(private val spanProps: PlaceholderSpanProps): Replacemen
         return spanProps.height
     }
 
+}
+
+/**
+ * 行内垂直对齐方式，仅在 prop 解析时从字符串转换一次。
+ */
+internal enum class KRVerticalAlign {
+    BASELINE, TOP, CENTER, BOTTOM;
+
+    companion object {
+        fun from(raw: String?): KRVerticalAlign? = when (raw) {
+            "baseline" -> BASELINE
+            "top" -> TOP
+            "center" -> CENTER
+            "bottom" -> BOTTOM
+            else -> null
+        }
+    }
 }

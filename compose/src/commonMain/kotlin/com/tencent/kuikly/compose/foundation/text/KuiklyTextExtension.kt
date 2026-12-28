@@ -43,6 +43,7 @@ import com.tencent.kuikly.compose.ui.unit.TextUnit
 import com.tencent.kuikly.compose.ui.unit.isSpecified
 import com.tencent.kuikly.core.base.Attr
 import com.tencent.kuikly.core.base.Attr.StyleConst
+import com.tencent.kuikly.core.views.FontWeight as KuiklyFontWeight
 import com.tencent.kuikly.core.views.ISpan
 import com.tencent.kuikly.core.base.BoxShadow
 import com.tencent.kuikly.core.collection.fastArrayListOf
@@ -162,19 +163,17 @@ internal fun TextAttr.applyFontStyle(fontStyle: FontStyle?) {
     setProp(TextConst.FONT_STYLE, value)
 }
 
-// Handles font weight with reuse optimization
+internal fun FontWeight?.toKuiklyFontWeight(): KuiklyFontWeight = when (this) {
+    FontWeight.W100, FontWeight.W300 -> KuiklyFontWeight.LIGHT
+    FontWeight.W200 -> KuiklyFontWeight.EXTRALIGHT
+    FontWeight.W500 -> KuiklyFontWeight.MEDIUM
+    FontWeight.W600 -> KuiklyFontWeight.SEMIBOLD
+    FontWeight.W700, FontWeight.W800, FontWeight.W900 -> KuiklyFontWeight.BOLD
+    else -> KuiklyFontWeight.NORMAL
+}
+
 internal fun TextAttr.applyFontWeight(fontWeight: FontWeight?) {
-    val weightValue: String = when (fontWeight) {
-        FontWeight.W100 -> "300"
-        FontWeight.W200 -> "200"
-        FontWeight.W300 -> "300"
-        FontWeight.W400, null -> "400"
-        FontWeight.W500 -> "500"
-        FontWeight.W600 -> "600"
-        FontWeight.W700, FontWeight.W800, FontWeight.W900 -> "700"
-        else -> "400"
-    }
-    
+    val weightValue = fontWeight.toKuiklyFontWeight().value
     if (weightValue == "400" && getProp(TextConst.FONT_WEIGHT) == null) {
         return
     }
@@ -262,24 +261,15 @@ internal fun TextAttr.applyTextDecoration(decoration: TextDecoration?) {
 }
 
 internal fun TextAttr.applySoftWrap(softWrap: Boolean) {
-    val target = if (softWrap) "wordWrapping" else "clip"
-
-    val current = getProp(TextConst.TEXT_OVERFLOW) as? String
-    if (softWrap && (current == null || current == target) && getProp(TextConst.LINES) == null) {
-        return
-    }
+    // softWrap 无法对overflow 产生影响
+    // softWrap 取值由 maxlines 所体现
+    // Native 始终沿用 softWrap 默认为 true，支持自动换行，设置为 false 由跨端进行处理
+    // softWrap = false，禁用软换行，maxlines = 1 与之匹配，不考虑换行符所产生的硬换行
+    // softWrap = true，启用软换行，maxlines 取用户设置的值或 Native 的默认值
+    // overflow 始终按用户设置的下发或取 Native 的默认值
 
     if (!softWrap) {
-        if (current != target) {
-            setProp(TextConst.TEXT_OVERFLOW, target)
-        }
-        if ((getProp(TextConst.LINES) as? Int) != 1) {
-            setProp(TextConst.LINES, 1)
-        }
-    } else {
-        if (current != null && current != target) {
-            setProp(TextConst.TEXT_OVERFLOW, target)
-        }
+        setProp(TextConst.LINES, 1)
     }
 }
 

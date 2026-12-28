@@ -875,6 +875,47 @@ internal class TestPage : BasePager() {
 
 :::
 
+### verticalAlign方法 <Badge text="2.35.0 及以上支持" type="warn"/>
+
+自 `2.35.0` 版本起支持。设置文本在行框内的垂直对齐方式，以及 `RichText` 同行不同字号混排时的对齐基准。仅作用于 `Text` / `RichText` 根属性（`Span` 内设置无效）。
+
+<div class="table-01">
+
+**verticalAlign方法**
+
+| 参数  | 描述     | 类型 |
+|:----|:-------|:--|
+| align | 垂直对齐方式 | VerticalAlign |
+
+**VerticalAlign枚举**
+
+| 枚举值 | 描述 |
+|:----|:----|
+| `VerticalAlign.BASELINE` | 按字母基线对齐（混排时以基线为准；设置了 `lineHeight` 时整行在行框内居中） |
+| `VerticalAlign.TOP` | 顶部对齐（行内贴近行框顶部，混排时小字号对齐大字号顶部） |
+| `VerticalAlign.CENTER` | 居中对齐（行内垂直居中，混排时小字号对齐大字号几何中心） |
+| `VerticalAlign.BOTTOM` | 底部对齐（行内贴近行框底部，混排时小字号对齐大字号底部） |
+
+</div>
+
+::: tip 平台说明
+- **支持版本**：Kuikly **2.35.0 及以上**支持。
+- **Android / iOS**：全系统版本支持；`lineHeight` 场景按行框对齐，混排场景按 run 级对齐。
+- **HarmonyOS**：需系统 **API 20+** 原生支持（按整行行盒对齐）；API 20 以下忽略该属性，维持原有默认表现。
+- **`RichText` 使用注意**：`verticalAlign` 仅在 `RichText.attr {}` 上生效，不支持在单个 `Span {}` 中单独设置；若同一段内需要不同对齐，请拆分为多个 `RichText`。
+:::
+
+```kotlin
+Text {
+    attr {
+        text("顶部对齐文本")
+        fontSize(16f)
+        lineHeight(40f)
+        verticalAlign(VerticalAlign.TOP)
+    }
+}
+```
+
 ### paragraphSpacing方法 <Badge text="仅 iOS" type="warn"/>
 
 设置段落之间的间距。

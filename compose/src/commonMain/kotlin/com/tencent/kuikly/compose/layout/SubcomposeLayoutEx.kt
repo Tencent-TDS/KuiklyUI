@@ -149,6 +149,8 @@ internal fun restoreScrollerViewOnReuse(
     kuiklyInfo.ignoreScrollOffset = null
     kuiklyInfo.appleScrollViewOffsetJob?.cancel()
     kuiklyInfo.appleScrollViewOffsetJob = null
+    kuiklyInfo.pendingForceExpand = false
+    kuiklyInfo.pendingScrollRangeRestore = false
     kuiklyInfo.realContentSize = null
 
     // Restore contentSize first (UIKit clamps contentOffset to contentSize bounds)

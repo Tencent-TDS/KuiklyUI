@@ -57,6 +57,16 @@ extern NSString *const KRBGAttributeKey;
 
 
 
+typedef NS_ENUM(NSInteger, KRTextVerticalAlign) {
+    KRTextVerticalAlignNone = 0,
+    KRTextVerticalAlignBaseline,
+    KRTextVerticalAlignTop,
+    KRTextVerticalAlignCenter,
+    KRTextVerticalAlignBottom
+};
+
+FOUNDATION_EXPORT KRTextVerticalAlign KRTextVerticalAlignFromString(NSString * _Nullable value);
+
 //---------KRTextRender类分割线------------
 @interface KRTextRender : NSObject
 
@@ -72,6 +82,7 @@ extern NSString *const KRBGAttributeKey;
 
 @property (nonatomic, assign) CGFloat lineBreakMargin;//截断边距
 @property (nonatomic, assign) CGFloat lineHeight; 
+@property (nonatomic, assign) KRTextVerticalAlign verticalAlign;
 
 // initialize
 - (instancetype)initWithAttributedText:(NSAttributedString *)attributedText;
@@ -107,6 +118,7 @@ extern NSString *const KRBGAttributeKey;
 /// CoreText 测量修复：测量元数据（lineHeight/lines/mode/margin/isBreakLine），
 /// 渲染树主线程惰性构建时还原。键见 KRLabel.m 的 KRMasureMeta* 常量。
 @property(nullable, nonatomic, strong) NSDictionary * hr_measureMeta;
+@property(nonatomic, assign) KRTextVerticalAlign hr_verticalAlign;
 /// 惰性构建渲染树（主线程调用），CoreText 测量后渲染前使用
 + (KRTextRender *)kr_ensureTextRenderForAttributedString:(NSAttributedString *)attString;
 @end

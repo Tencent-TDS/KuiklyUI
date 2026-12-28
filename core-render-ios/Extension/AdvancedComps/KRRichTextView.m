@@ -260,6 +260,7 @@ NSString *const kGradientInfoKeyGlobalRange = @"globalRange";
         NSTextStorage *textStorage = [[NSTextStorage alloc] initWithAttributedString:_mAttributedString];
         textStorage.hr_hasAttachmentViews = _mAttributedString.hr_hasAttachmentViews;
         KRTextRender *textRender = [[KRTextRender alloc] initWithTextStorage:textStorage lineHeight:lineHeight];
+        textRender.verticalAlign = _mAttributedString.hr_verticalAlign;
         textRender.lineBreakMargin = lineBreakMargin;
         textRender.maximumNumberOfLines = numberOfLines;
         textRender.lineBreakMode = lineBreakMode;
@@ -421,6 +422,10 @@ NSString *const kGradientInfoKeyGlobalRange = @"globalRange";
             resAttr = [[KuiklyRenderBridge componentExpandHandler] hr_customTextWithAttributedString:resAttr textPostProcessor:textPostProcessor];
         }
     }
+    KRTextVerticalAlign verticalAlign = KRTextVerticalAlignFromString(_props[@"verticalAlign"]);
+    if (verticalAlign != KRTextVerticalAlignNone) {
+        resAttr.hr_verticalAlign = verticalAlign;
+    }
     return resAttr;
 }
 
@@ -480,7 +485,7 @@ NSString *const kGradientInfoKeyGlobalRange = @"globalRange";
                               fontSize:attrs.font.pointSize
                             headIndent:attrs.headIndent
                                   font:attrs.font
-                        adjustBaseline:YES];
+                        adjustBaseline:(KRTextVerticalAlignFromString(_props[@"verticalAlign"]) == KRTextVerticalAlignNone)];
 
     if (attrs.strokeColor) {
         [attributedString addAttribute:NSStrokeColorAttributeName value:attrs.strokeColor range:range];
@@ -761,14 +766,18 @@ NSString *const kGradientInfoKeyGlobalRange = @"globalRange";
     for (UIColor *color in info.colors) {
         [cgColors addObject:(__bridge id)(color.CGColor)];
     }
+    // 目的：对齐富文本渐变（TextAttr / SpanStyle）在多端的过渡效果，同时避免原地修改 info.locations 影响调用方
+    // 思路：拷贝 locations 为可变数组后复用公共归一化工具，再传给 CGGradientCreateWithColors
+    NSMutableArray<NSNumber *> *normalizedLocations = [info.locations mutableCopy];
+    [KRConvertUtil hr_normalizeTransparentGradientCGColors:cgColors locations:normalizedLocations];
     
-    NSUInteger locationsCount = info.locations.count;
+    NSUInteger locationsCount = normalizedLocations.count;
     CGFloat *locations = (CGFloat *)malloc(sizeof(CGFloat) * locationsCount);
     if (!locations) {
         return nil;
     }
     for (NSUInteger i = 0; i < locationsCount; i++) {
-        locations[i] = [info.locations[i] floatValue];
+        locations[i] = [normalizedLocations[i] floatValue];
     }
     
     // 通过 CAGradientLayer 计算渐变方向对应的起点和终点

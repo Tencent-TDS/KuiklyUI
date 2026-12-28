@@ -341,6 +341,9 @@ export const zhSidebar = sidebar({
             children: [
                 "README.md",
                 { text: "2.34.0", link: "/ChangeLog/2.34.0/changelog.md" },
+                { text: "2.33.0", link: "/ChangeLog/2.33.0/changelog.md" },
+                { text: "2.32.0", link: "/ChangeLog/2.32.0/changelog.md" },
+                { text: "2.31.0", link: "/ChangeLog/2.31.0/changelog.md" },
                 { text: "2.30.0", link: "/ChangeLog/2.30.0/changelog.md" },
                 { text: "2.29.0", link: "/ChangeLog/2.29.0/changelog.md" },
                 { text: "2.28.0", link: "/ChangeLog/2.28.0/changelog.md" },

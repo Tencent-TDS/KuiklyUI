@@ -212,22 +212,45 @@ class CoreProcessor(
     // 主模块：从 classpath 扫描所有子模块的 KuiklyPages_* 注解，汇总页面信息
     @OptIn(KspExperimental::class)
     private fun discoverSubModulePages(resolver: Resolver): List<PageInfo> {
-        return resolver.getDeclarationsFromPackage(REGISTRY_PACKAGE)
+        val registryClasses = LinkedHashMap<String, KSClassDeclaration>()
+
+        resolver.getDeclarationsFromPackage(REGISTRY_PACKAGE)
             .filterIsInstance<KSClassDeclaration>()
             .filter { it.simpleName.asString().startsWith(REGISTRY_CLASS_PREFIX) }
-            .flatMap { classDecl ->
-                val ann = classDecl.annotations
-                    .firstOrNull { it.shortName.asString() == "KuiklyModulePages" }
-                    ?: return@flatMap emptyList()
-                val pagesArg = ann.arguments.firstOrNull { it.name?.asString() == "pages" }
-                @Suppress("UNCHECKED_CAST")
-                val entries = (pagesArg?.value as? List<*>)?.filterIsInstance<String>() ?: emptyList()
-                entries.mapNotNull { entry ->
-                    val parts = entry.split("::")
-                    if (parts.size == 2) PageInfo(parts[0], parts[1]) else null
-                }
+            .forEach { classDecl ->
+                val key = classDecl.qualifiedName?.asString() ?: classDecl.simpleName.asString()
+                registryClasses.putIfAbsent(key, classDecl)
             }
-            .toList()
+
+        // 兜底：KSP 2.2.x以下 的 KotlinStandalonePackageProvider 未索引 .klib 包名，
+        // 导致 Native 下 getDeclarationsFromPackage 的 findPackage 返回 null；
+        // 仅当第一路扫描为空时，按 subModules 直接通过全限定类名查询 KlibBasedSymbolProvider
+        if (registryClasses.isEmpty()) {
+            val subModules = option["subModules"] ?: ""
+            subModules.split("&")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .forEach { subModuleId ->
+                    val fqName = "$REGISTRY_PACKAGE.$REGISTRY_CLASS_PREFIX$subModuleId"
+                    val classDecl = resolver.getClassDeclarationByName(resolver.getKSNameFromString(fqName))
+                    if (classDecl != null) {
+                        registryClasses[fqName] = classDecl
+                    }
+                }
+        }
+
+        return registryClasses.values.flatMap { classDecl ->
+            val ann = classDecl.annotations
+                .firstOrNull { it.shortName.asString() == "KuiklyModulePages" }
+                ?: return@flatMap emptyList()
+            val pagesArg = ann.arguments.firstOrNull { it.name?.asString() == "pages" }
+            @Suppress("UNCHECKED_CAST")
+            val entries = (pagesArg?.value as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+            entries.mapNotNull { entry ->
+                val parts = entry.split("::")
+                if (parts.size == 2) PageInfo(parts[0], parts[1]) else null
+            }
+        }
     }
 
     companion object {

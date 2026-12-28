@@ -120,13 +120,15 @@ open class Attr : Props(), IStyleAttr, ILayoutAttr {
      *  @param frameTask frame变化回调任务（注：当已经存在frame布局结果时，会立即回调）
      */
     fun setPropByFrameTask(taskKey: String, frameTask: FrameTask) {
-        if (flexNode?.layoutFrame?.isDefaultValue() == false) {
-            frameTask(flexNode?.layoutFrame ?: Frame.zero)
-        }
+        // 先入表再执行，确保 animateToAttr 等一次性任务在 frameTask 内调用 removePropFrameTask 时能真正清理，
+        // 避免任务泄漏并在后续布局变化时集中重放
         if (propSetByFrameTasks == null) {
             propSetByFrameTasks = fastLinkedMapOf()
         }
         propSetByFrameTasks?.set(taskKey, frameTask)
+        if (flexNode?.layoutFrame?.isDefaultValue() == false) {
+            frameTask(flexNode?.layoutFrame ?: Frame.zero)
+        }
     }
     /**
      * 删除propFrame的任务

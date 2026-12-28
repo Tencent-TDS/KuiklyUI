@@ -125,8 +125,8 @@ class RenderScriptBlur(context: Context) : IBlur {
         }
 
         private fun destroyRenderScriptIfNeeded(rs: RenderScript) {
-            // API 23+ 复用 sharedRenderScript，不随单个 View 或单次调用销毁
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            // 共享实例（API 23+）不随单个 View 或单次调用销毁，仅销毁独立创建的实例
+            if (rs !== sharedRenderScript) {
                 rs.destroy()
             }
         }
@@ -182,7 +182,6 @@ class RenderScriptBlur(context: Context) : IBlur {
             input.destroy()
             output.destroy()
             script.destroy()
-            rs.finish()
             destroyRenderScriptIfNeeded(rs)
             
             // 将Bitmap转换回Drawable

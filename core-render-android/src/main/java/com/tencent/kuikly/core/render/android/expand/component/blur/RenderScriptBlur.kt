@@ -22,6 +22,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.renderscript.Allocation
 import android.renderscript.Element
 import android.renderscript.RenderScript
@@ -36,7 +37,7 @@ import kotlin.math.min
 class RenderScriptBlur(context: Context) : IBlur {
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val renderScript = RenderScript.create(context)
+    private val renderScript = getRenderScript(context)
     private val blurScript = ScriptIntrinsicBlur.create(renderScript, Element.U8_4(renderScript))
     private var outAllocation: Allocation? = null
 
@@ -85,9 +86,9 @@ class RenderScriptBlur(context: Context) : IBlur {
             return
         }
         hadDestroy = true
-        blurScript.destroy()
-        renderScript.destroy()
         outAllocation?.destroy()
+        blurScript.destroy()
+        destroyRenderScriptIfNeeded(renderScript)
     }
 
     private fun canReuseAllocation(bitmap: Bitmap): Boolean {
@@ -95,6 +96,41 @@ class RenderScriptBlur(context: Context) : IBlur {
     }
 
     companion object {
+        private val renderScriptLock = Any()
+
+        @Volatile
+        private var sharedRenderScript: RenderScript? = null
+
+        /**
+         * 获取 RenderScript 实例：
+         * - API 23+ 使用 createMultiContext 复用独立单例，避免外部调用 releaseAllContexts()
+         *   （如 glide-transformations 的 RSBlur）导致 RSInvalidStateException。
+         * - API 23 以下每次独立创建，需配合 [destroyRenderScriptIfNeeded] 销毁。
+         */
+        private fun getRenderScript(context: Context): RenderScript {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                return RenderScript.create(context)
+            }
+            sharedRenderScript?.let { return it }
+            synchronized(renderScriptLock) {
+                sharedRenderScript?.let { return it }
+                val appContext = context.applicationContext ?: context
+                return RenderScript.createMultiContext(
+                    appContext,
+                    RenderScript.ContextType.NORMAL,
+                    RenderScript.CREATE_FLAG_NONE,
+                    appContext.applicationInfo.targetSdkVersion
+                ).also { sharedRenderScript = it }
+            }
+        }
+
+        private fun destroyRenderScriptIfNeeded(rs: RenderScript) {
+            // API 23+ 复用 sharedRenderScript，不随单个 View 或单次调用销毁
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                rs.destroy()
+            }
+        }
+
         fun blurImage(drawable: Drawable, context: Context, blurRadius: Float): Drawable? {
             if (drawable !is BitmapDrawable) {
                 return null
@@ -127,7 +163,7 @@ class RenderScriptBlur(context: Context) : IBlur {
                 null
             )
             // 使用RenderScript进行高斯模糊
-            val rs = RenderScript.create(context)
+            val rs = getRenderScript(context)
             val input = Allocation.createFromBitmap(rs, resizedBitmap, Allocation.MipmapControl.MIPMAP_NONE, Allocation.USAGE_SCRIPT)
             val output = Allocation.createTyped(rs, input.type)
             val script = ScriptIntrinsicBlur.create(rs,  Element.U8_4(rs))
@@ -147,6 +183,7 @@ class RenderScriptBlur(context: Context) : IBlur {
             output.destroy()
             script.destroy()
             rs.finish()
+            destroyRenderScriptIfNeeded(rs)
             
             // 将Bitmap转换回Drawable
             return BitmapDrawable(context.resources, resizedBitmap)

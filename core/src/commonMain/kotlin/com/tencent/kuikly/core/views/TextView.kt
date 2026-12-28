@@ -428,6 +428,19 @@ open class TextAttr : Attr() {
         return this
     }
 
+    /**
+     * 同一行里不同字号在行盒中的垂直位置。仅 [Text] / [RichText] 根属性生效，[Span] 上调用会被忽略。
+     * [VerticalAlign.BASELINE] 共享字母基线（设了 lineHeight 时 Android / iOS 整行在行高内居中）；
+     * TOP / CENTER / BOTTOM 相对行盒对齐。
+     * 注意：Android / iOS 仅在文字 run 之间对齐（不包含 ImageSpan 占位高度）；鸿蒙 API 20+ 按整行行盒对齐，
+     * 鸿蒙 API 20 以下不支持 top / bottom / baseline。
+     * 不调用时：Android / iOS 保持各自原有默认排版；鸿蒙 API 20+ 无条件保持原有的 center 默认对齐。
+     */
+    open fun verticalAlign(align: VerticalAlign): TextAttr {
+        TextConst.VERTICAL_ALIGN with align.value
+        return this
+    }
+
     open fun lineSpacing(value: Float): TextAttr {
         TextConst.LINE_SPACING with value
         return this
@@ -564,6 +577,7 @@ object TextConst {
     const val LINE_HEIGHT = "lineHeight"
     const val PARAGRAPH_SPACING = "paragraphSpacing"
     const val TEXT_ALIGN = "textAlign"
+    const val VERTICAL_ALIGN = "verticalAlign"
     const val LINE_BREAK_MARGIN = "lineBreakMargin"
     const val HEAD_INDENT = "headIndent"
     const val TEXT_SHADOW = "textShadow"
@@ -584,6 +598,14 @@ enum class TextAlign(val value: String) {
     CENTER("center"),
     RIGHT("right"),
     JUSTIFY("justify")
+}
+
+/** 同一行内不同字号相对行盒的垂直位置。 */
+enum class VerticalAlign(val value: String) {
+    BASELINE("baseline"),
+    TOP("top"),
+    CENTER("center"),
+    BOTTOM("bottom")
 }
 
 enum class FontStyle(val value: String) {

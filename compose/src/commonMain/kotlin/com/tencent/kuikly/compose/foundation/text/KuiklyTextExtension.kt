@@ -261,24 +261,15 @@ internal fun TextAttr.applyTextDecoration(decoration: TextDecoration?) {
 }
 
 internal fun TextAttr.applySoftWrap(softWrap: Boolean) {
-    val target = if (softWrap) "wordWrapping" else "clip"
-
-    val current = getProp(TextConst.TEXT_OVERFLOW) as? String
-    if (softWrap && (current == null || current == target) && getProp(TextConst.LINES) == null) {
-        return
-    }
+    // softWrap 无法对overflow 产生影响
+    // softWrap 取值由 maxlines 所体现
+    // Native 始终沿用 softWrap 默认为 true，支持自动换行，设置为 false 由跨端进行处理
+    // softWrap = false，禁用软换行，maxlines = 1 与之匹配，不考虑换行符所产生的硬换行
+    // softWrap = true，启用软换行，maxlines 取用户设置的值或 Native 的默认值
+    // overflow 始终按用户设置的下发或取 Native 的默认值
 
     if (!softWrap) {
-        if (current != target) {
-            setProp(TextConst.TEXT_OVERFLOW, target)
-        }
-        if ((getProp(TextConst.LINES) as? Int) != 1) {
-            setProp(TextConst.LINES, 1)
-        }
-    } else {
-        if (current != null && current != target) {
-            setProp(TextConst.TEXT_OVERFLOW, target)
-        }
+        setProp(TextConst.LINES, 1)
     }
 }
 

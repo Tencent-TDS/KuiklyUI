@@ -35,7 +35,9 @@ import com.tencent.kuikly.compose.foundation.lazy.layout.StickyItemsPlacement
 import com.tencent.kuikly.compose.foundation.lazy.layout.lazyLayoutSemantics
 import com.tencent.kuikly.compose.foundation.lazy.layout.calculateLazyLayoutPinnedIndices
 import com.tencent.kuikly.compose.foundation.lazy.layout.lazyLayoutBeyondBoundsModifier
+import com.tencent.kuikly.compose.scroller.consumePendingScrollRangeRestore
 import com.tencent.kuikly.compose.scroller.kuiklyInfo
+import com.tencent.kuikly.compose.scroller.onItemCountChanged
 import com.tencent.kuikly.compose.scroller.tryExpandStartSizeNoScroll
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.ExperimentalComposeUiApi
@@ -266,16 +268,7 @@ private fun rememberLazyListMeasurePolicy(
         val spaceBetweenItems = spaceBetweenItemsDp.roundToPx()
 
         val itemsCount = itemProvider.itemCount
-
-        if (state.kuiklyInfo.cachedTotalItems > 0) {
-            if (itemsCount < state.kuiklyInfo.cachedTotalItems) {
-                state.kuiklyInfo.offsetDirty = true
-            } else if (itemsCount > state.kuiklyInfo.cachedTotalItems) {
-                state.kuiklyInfo.clearExactContentSize()
-                state.tryExpandStartSizeNoScroll()
-            }
-        }
-        state.kuiklyInfo.cachedTotalItems = itemsCount
+        state.onItemCountChanged(itemsCount)
 
         // can be negative if the content padding is larger than the max size from constraints
         val mainAxisAvailableSize = if (isVertical) {
@@ -416,6 +409,9 @@ private fun rememberLazyListMeasurePolicy(
         state.kuiklyInfo.stickyPinnedItemKeys = measureResult.stickingItemKeys
 
         state.applyMeasureResult(measureResult, isLookingAhead)
+        if (!isLookingAhead) {
+            state.consumePendingScrollRangeRestore(measureResult.canScrollForward)
+        }
         measureResult
     }
 }

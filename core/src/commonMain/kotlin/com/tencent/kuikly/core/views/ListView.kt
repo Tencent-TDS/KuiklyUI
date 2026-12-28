@@ -114,6 +114,21 @@ open class ListView<A : ListAttr, E : ListEvent> : ScrollerView<A, E>() {
         return ListEvent() as E
     }
 
+    override fun callContentOffset(
+        offsetX: Float,
+        offsetY: Float,
+        animated: Boolean,
+        springAnimation: SpringAnimation?
+    ) {
+        if (!animated && springAnimation == null) {
+            val listContentView = contentView as? ListContentView
+            if (listContentView != null && !listContentView.flexNode.isDirty) {
+                updateContentRenderViewsOnVisibleRectIfNeed()
+            }
+        }
+        super.callContentOffset(offsetX, offsetY, animated, springAnimation)
+    }
+
     private fun updateContentRenderViewsOnVisibleRectIfNeed() {
         if (contentView?.flexNode?.layoutFrame?.isDefaultValue() == false) {
             (contentView as? ListContentView)?.createRenderViewsOnVisibleRect()

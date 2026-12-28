@@ -31,7 +31,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshots.Snapshot
+import com.tencent.kuikly.compose.scroller.consumePendingScrollRangeRestore
 import com.tencent.kuikly.compose.scroller.kuiklyInfo
+import com.tencent.kuikly.compose.scroller.onItemCountChanged
 import com.tencent.kuikly.compose.scroller.tryExpandStartSizeNoScroll
 import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.layout.MeasureResult
@@ -234,16 +236,7 @@ private fun rememberLazyGridMeasurePolicy(
             state.kuiklyInfo.clearExactContentSize()
         }
         val itemsCount = itemProvider.itemCount
-
-        if (state.kuiklyInfo.cachedTotalItems > 0) {
-            if (itemsCount < state.kuiklyInfo.cachedTotalItems) {
-                state.kuiklyInfo.offsetDirty = true
-            } else if (itemsCount > state.kuiklyInfo.cachedTotalItems) {
-                state.kuiklyInfo.clearExactContentSize()
-                state.tryExpandStartSizeNoScroll()
-            }
-        }
-        state.kuiklyInfo.cachedTotalItems = itemsCount
+        state.onItemCountChanged(itemsCount)
 
         // can be negative if the content padding is larger than the max size from constraints
         val mainAxisAvailableSize = if (isVertical) {
@@ -420,6 +413,7 @@ private fun rememberLazyGridMeasurePolicy(
                 }
             )
         state.applyMeasureResult(measureResult)
+        state.consumePendingScrollRangeRestore(measureResult.canScrollForward)
         measureResult
     }
 }

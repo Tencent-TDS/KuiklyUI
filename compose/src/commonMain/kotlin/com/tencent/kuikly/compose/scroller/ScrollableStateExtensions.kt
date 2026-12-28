@@ -163,14 +163,32 @@ internal fun ScrollableState.shouldRejectNativeScrollOffset(newOffset: Int): Boo
 }
 
 /**
- * Apply scroll view offset delta
+ * Outcome of [applyScrollViewOffsetDelta].
  */
-internal fun ScrollableState.applyScrollViewOffsetDelta(delta: Int) {
-    if (kuiklyInfo.scrollView == null || delta == 0) return
+internal enum class OffsetAlignmentResult {
+    /** Offset delta was applied to the native scroll view immediately. */
+    APPLIED,
+
+    /** Alignment was deferred (e.g. Android page is invisible) and marked dirty for resume. */
+    DEFERRED,
+
+    /** No scroll view is bound or [delta] is 0; nothing was changed. */
+    SKIPPED,
+}
+
+/**
+ * Apply scroll view offset delta.
+ *
+ * @return [OffsetAlignmentResult.APPLIED] when applied immediately,
+ *   [OffsetAlignmentResult.DEFERRED] when deferred to page resume, or
+ *   [OffsetAlignmentResult.SKIPPED] when there is no scroll view or [delta] is 0.
+ */
+internal fun ScrollableState.applyScrollViewOffsetDelta(delta: Int): OffsetAlignmentResult {
+    if (kuiklyInfo.scrollView == null || delta == 0) return OffsetAlignmentResult.SKIPPED
 
     if (shouldDeferAndroidOffsetAlignment()) {
         kuiklyInfo.offsetDirty = true
-        return
+        return OffsetAlignmentResult.DEFERRED
     }
 
     val newOffset = kuiklyInfo.scrollView!!.applyOffsetDelta(delta, kuiklyInfo)
@@ -179,6 +197,7 @@ internal fun ScrollableState.applyScrollViewOffsetDelta(delta: Int) {
     } else {
         newOffset.x.toFloat()
     }
+    return OffsetAlignmentResult.APPLIED
 } 
 
 /**

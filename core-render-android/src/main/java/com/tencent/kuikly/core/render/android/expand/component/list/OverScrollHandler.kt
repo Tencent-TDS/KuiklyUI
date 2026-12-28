@@ -317,12 +317,21 @@ internal class OverScrollHandler(
     }
 
     private fun getFinalOffset(viewContentInset: KRRecyclerContentViewContentInset?): Float {
-        val ci = viewContentInset ?: contentInsetWhenEndDrag
-        val contentInset = ci ?: return 0f
-        val rawOffset = if (isVertical) {
-            contentInset.top
-        } else {
-            contentInset.left
+        val contentInset = viewContentInset ?: contentInsetWhenEndDrag ?: return 0f
+        val startOffset = if (isVertical) contentInset.top else contentInset.left
+        // 程序化设置 inset/offset 没有松手边缘，保留原固定 top/left 目标。
+        if (viewContentInset != null) return startOffset.roundToInt().toFloat()
+
+        // 与 iOS scrollViewDidEndDragging 一致：仅松手回落按边缘选择 inset。
+        // 短列表两端同时命中时，用当前 overscroll 方向区分起始/结束边；非边缘中间态归 0。
+        val inStart = isInStart()
+        val inEnd = isInEnd()
+        val endOffset = if (isVertical) -contentInset.bottom else -contentInset.right
+        val rawOffset = when {
+            inStart && inEnd -> if (getTranslation() >= 0f) startOffset else endOffset
+            inStart -> startOffset
+            inEnd -> endOffset
+            else -> 0f
         }
         return rawOffset.roundToInt().toFloat()
     }
@@ -361,17 +370,17 @@ internal class OverScrollHandler(
 
     fun isInStart(): Boolean {
         return if (isVertical) {
-            !recyclerView.canScrollVertically(DIRECTION_SCROLL_UP)
+            !recyclerView.canScrollContentVertically(DIRECTION_SCROLL_UP)
         } else {
-            !recyclerView.canScrollHorizontally(DIRECTION_SCROLL_UP)
+            !recyclerView.canScrollContentHorizontally(DIRECTION_SCROLL_UP)
         }
     }
 
     private fun isInEnd(): Boolean {
         return if (isVertical) {
-            !recyclerView.canScrollVertically(DIRECTION_SCROLL_DOWN)
+            !recyclerView.canScrollContentVertically(DIRECTION_SCROLL_DOWN)
         } else {
-            !recyclerView.canScrollHorizontally(DIRECTION_SCROLL_DOWN)
+            !recyclerView.canScrollContentHorizontally(DIRECTION_SCROLL_DOWN)
         }
     }
 

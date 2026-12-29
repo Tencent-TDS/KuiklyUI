@@ -538,9 +538,9 @@ export class KRNativeRenderController {
       return this.lastTrustedInsets ?? '0 0 0 0';
     }
     const left = Math.max(0, this.safeAreaRect.x - this.viewRect.x);
-    const right = Math.max(0, this.viewRect.width - this.safeAreaRect.width - left);
+    const right = Math.max(0, (this.viewRect.x + this.viewRect.width) - (this.safeAreaRect.x + this.safeAreaRect.width));
     const top = Math.max(0, this.safeAreaRect.y - this.viewRect.y);
-    const bottom = Math.max(0, this.viewRect.height - this.safeAreaRect.height - top);
+    const bottom = Math.max(0, (this.viewRect.y + this.viewRect.height) - (this.safeAreaRect.y + this.safeAreaRect.height));
     const result = `${top} ${left} ${bottom} ${right}`;
     this.lastTrustedInsets = result;
     return result;

@@ -188,19 +188,30 @@ class KRCanvasView(
 
     /**
      * Resolve a canvas paint style. For solid colors, parse to RGB. For
-     * `linear-gradient{...}` strings, prefer building a CanvasGradient now (works
-     * synchronously on H5). When the underlying ctx is not yet ready (e.g. the mini
-     * program Canvas 2D node is resolved asynchronously via selectorQuery), fall
-     * back to passing the raw `linear-gradient{...}` string through — the platform
-     * fillStyle / strokeStyle setter is expected to defer-parse it on its side.
-     * Without this fallback, gradients would silently become solid black on first
-     * paint in async-ctx environments.
+     * `linear-gradient{...}` / `radial-gradient{...}` strings, prefer building a
+     * CanvasGradient now (works synchronously on H5). When the underlying ctx is not
+     * yet ready (e.g. the mini program Canvas 2D node is resolved asynchronously via
+     * selectorQuery), fall back to passing the raw gradient string through — the
+     * platform fillStyle / strokeStyle setter is expected to defer-parse it on its
+     * side. Without this fallback, gradients would silently become solid black on
+     * first paint in async-ctx environments.
      */
     private fun resolveCanvasStyle(style: String): dynamic {
-        val gradient = tryParseGradient(style)
-        if (gradient != null) return gradient
-        if (style.startsWith("linear-gradient")) return style
-        return style.toRgbColor()
+        return when {
+            style.startsWith(LINEAR_GRADIENT_PREFIX) -> {
+                val paramsJSON = style.substring(LINEAR_GRADIENT_PREFIX.length).toJSONObjectSafely()
+                createLinearGradientStyle(paramsJSON) ?: style
+            }
+            style.startsWith(RADIAL_GRADIENT_PREFIX) -> {
+                val paramsJSON = style.substring(RADIAL_GRADIENT_PREFIX.length).toJSONObjectSafely()
+                if (!isValidRadialGradientParams(paramsJSON)) {
+                    TRANSPARENT_COLOR
+                } else {
+                    createRadialGradientStyle(paramsJSON) ?: style
+                }
+            }
+            else -> style.toRgbColor()
+        }
     }
 
     /**
@@ -223,36 +234,52 @@ class KRCanvasView(
     }
 
     /**
-     * Create canvas linear gradient
+     * Create a W3C CanvasGradient from a `linear-gradient{...}` payload for fillStyle / strokeStyle.
      */
-    private fun createLinearGradient(params: String?): CanvasGradient? {
-        val paramsJSON = params.toJSONObjectSafely()
+    private fun createLinearGradientStyle(paramsJSON: JSONObject): CanvasGradient? {
         val leftX = paramsJSON.optDouble("x0")
         val leftY = paramsJSON.optDouble("y0")
         val rightX = paramsJSON.optDouble("x1")
         val rightY = paramsJSON.optDouble("y1")
-        // Since the color is in rgba format, like "rgba(255,255,0,1) 0,rgba(255,0,0,1) 1",
-        // we need to process it separately
-        val colorStops = paramsJSON.optString("colorStops")
-        val colors = splitCanvasColorDefinitions(colorStops)
-        val gradient = canvasContext?.createLinearGradient(leftX, leftY, rightX, rightY)
-        colors.forEach { item ->
-            val colorAndPosition = item.split(" ")
-            gradient?.addColorStop(colorAndPosition[1].toDouble(), colorAndPosition[0].toRgbColor())
-        }
-
+        val gradient = canvasContext?.createLinearGradient(leftX, leftY, rightX, rightY) ?: return null
+        applyGradientColorStops(gradient, paramsJSON.optString("colorStops"))
         return gradient
     }
 
+    private fun isValidRadialGradientParams(paramsJSON: JSONObject): Boolean {
+        val x0 = paramsJSON.optDouble("x0")
+        val y0 = paramsJSON.optDouble("y0")
+        val r0 = paramsJSON.optDouble("r0")
+        val x1 = paramsJSON.optDouble("x1")
+        val y1 = paramsJSON.optDouble("y1")
+        val r1 = paramsJSON.optDouble("r1")
+        return x0.isFinite() && y0.isFinite() && r0.isFinite() &&
+            x1.isFinite() && y1.isFinite() && r1.isFinite() &&
+            r0 >= 0.0 && r1 > 0.0
+    }
+
     /**
-     * handle gradient
+     * Create a W3C CanvasGradient from a `radial-gradient{...}` payload for fillStyle / strokeStyle.
      */
-    private fun tryParseGradient(style: String): CanvasGradient? {
-        val gradientPrefix = "linear-gradient"
-        return if (style.startsWith(gradientPrefix)) {
-            createLinearGradient(style.substring(gradientPrefix.length))
-        } else {
-            null
+    private fun createRadialGradientStyle(paramsJSON: JSONObject): CanvasGradient? {
+        val gradient = canvasContext?.createRadialGradient(
+            paramsJSON.optDouble("x0"), paramsJSON.optDouble("y0"), paramsJSON.optDouble("r0"),
+            paramsJSON.optDouble("x1"), paramsJSON.optDouble("y1"), paramsJSON.optDouble("r1")
+        ) ?: return null
+        applyGradientColorStops(gradient, paramsJSON.optString("colorStops"))
+        return gradient
+    }
+
+    private fun applyGradientColorStops(gradient: CanvasGradient, colorStopsStr: String) {
+        if (colorStopsStr.isEmpty()) return
+        splitCanvasColorDefinitions(colorStopsStr).forEach { item ->
+            val colorAndPosition = item.split(" ")
+            if (colorAndPosition.size >= 2) {
+                val stop = colorAndPosition[1].toDoubleOrNull()
+                if (stop != null && stop.isFinite()) {
+                    gradient.addColorStop(stop.coerceIn(0.0, 1.0), colorAndPosition[0].toRgbColor())
+                }
+            }
         }
     }
 
@@ -630,6 +657,9 @@ class KRCanvasView(
         private const val CLIP = "clip"
         private const val CREATE_LINEAR_GRADIENT = "createLinearGradient"
         private const val CREATE_RADIAL_GRADIENT = "createRadialGradient"
+        private const val LINEAR_GRADIENT_PREFIX = "linear-gradient"
+        private const val RADIAL_GRADIENT_PREFIX = "radial-gradient"
+        private const val TRANSPARENT_COLOR = "rgba(0,0,0,0)"
         private const val QUADRATIC_CURVE_TO = "quadraticCurveTo"
         private const val BEZIER_CURVE_TO = "bezierCurveTo"
         private const val RESET = "reset"

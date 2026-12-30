@@ -24,6 +24,13 @@ import kotlin.math.tan
  * immediately. This keeps the public API synchronous for upstream KRCanvasView code.
  */
 class MiniCanvasContext(private val canvas: MiniCanvasElement) {
+
+    private companion object {
+        const val LINEAR_GRADIENT_PREFIX = "linear-gradient"
+        const val RADIAL_GRADIENT_PREFIX = "radial-gradient"
+        const val TRANSPARENT_COLOR = "rgba(0,0,0,0)"
+    }
+
     /**
      * Pending operations that were issued before the canvas node was ready.
      * Once the node resolves we replay them in order.
@@ -228,7 +235,8 @@ class MiniCanvasContext(private val canvas: MiniCanvasElement) {
     /**
      * Resolve a style value:
      * - if it is a CanvasGradient (object with addColorStop), return as-is;
-     * - if it is a "linear-gradient{...}" string, build a real CanvasGradient on [ctx];
+     * - if it is a "linear-gradient{...}" / "radial-gradient{...}" string, build a real
+     *   CanvasGradient on [ctx];
      * - otherwise (regular color / pattern), return unchanged.
      */
     private fun resolveStyle(ctx: dynamic, value: dynamic): dynamic {
@@ -236,9 +244,40 @@ class MiniCanvasContext(private val canvas: MiniCanvasElement) {
         val isString = js("typeof value === 'string'") as Boolean
         if (!isString) return value
         val str: String = value.unsafeCast<String>()
-        val prefix = "linear-gradient"
-        if (!str.startsWith(prefix)) return str
-        return parseLinearGradient(ctx, str.substring(prefix.length)) ?: str
+        return when {
+            str.startsWith(LINEAR_GRADIENT_PREFIX) ->
+                parseLinearGradient(ctx, str.substring(LINEAR_GRADIENT_PREFIX.length)) ?: str
+            str.startsWith(RADIAL_GRADIENT_PREFIX) ->
+                parseRadialGradient(ctx, str.substring(RADIAL_GRADIENT_PREFIX.length)) ?: TRANSPARENT_COLOR
+            else -> str
+        }
+    }
+
+    /**
+     * Build a CanvasGradient from a kuikly radial-gradient JSON payload using [ctx].
+     * The payload describes the two circles of the W3C createRadialGradient signature.
+     */
+    private fun parseRadialGradient(ctx: dynamic, jsonStr: String): dynamic {
+        return try {
+            val obj = js("JSON.parse")(jsonStr)
+            val x0 = (obj.x0 as? Number)?.toDouble() ?: 0.0
+            val y0 = (obj.y0 as? Number)?.toDouble() ?: 0.0
+            val r0 = (obj.r0 as? Number)?.toDouble() ?: 0.0
+            val x1 = (obj.x1 as? Number)?.toDouble() ?: 0.0
+            val y1 = (obj.y1 as? Number)?.toDouble() ?: 0.0
+            val r1 = (obj.r1 as? Number)?.toDouble() ?: 0.0
+            if (!x0.isFinite() || !y0.isFinite() || !r0.isFinite() ||
+                !x1.isFinite() || !y1.isFinite() || !r1.isFinite() ||
+                r0 < 0.0 || r1 <= 0.0
+            ) {
+                return null
+            }
+            val gradient = ctx.createRadialGradient(x0, y0, r0, x1, y1, r1)
+            applyColorStops(gradient, (obj.colorStops as? String).orEmpty())
+            gradient
+        } catch (e: Throwable) {
+            null
+        }
     }
 
     /**
@@ -251,19 +290,24 @@ class MiniCanvasContext(private val canvas: MiniCanvasElement) {
             val y0 = (obj.y0 as? Number)?.toDouble() ?: 0.0
             val x1 = (obj.x1 as? Number)?.toDouble() ?: 0.0
             val y1 = (obj.y1 as? Number)?.toDouble() ?: 0.0
-            val colorStops = (obj.colorStops as? String).orEmpty()
             val gradient = ctx.createLinearGradient(x0, y0, x1, y1)
-            if (colorStops.isNotEmpty()) {
-                splitCanvasColorDefinitions(colorStops).forEach { item ->
-                    val parts = item.split(" ")
-                    if (parts.size >= 2) {
-                        gradient.addColorStop(parts[1].toDouble(), parts[0].toRgbColor())
-                    }
-                }
-            }
+            applyColorStops(gradient, (obj.colorStops as? String).orEmpty())
             gradient
         } catch (e: Throwable) {
             null
+        }
+    }
+
+    private fun applyColorStops(gradient: dynamic, colorStops: String) {
+        if (colorStops.isEmpty()) return
+        splitCanvasColorDefinitions(colorStops).forEach { item ->
+            val parts = item.split(" ")
+            if (parts.size >= 2) {
+                val stop = parts[1].toDoubleOrNull()
+                if (stop != null && stop.isFinite()) {
+                    gradient.addColorStop(stop.coerceIn(0.0, 1.0), parts[0].toRgbColor())
+                }
+            }
         }
     }
 

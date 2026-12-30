@@ -21,6 +21,7 @@ import androidx.compose.runtime.Stable
 import com.tencent.kuikly.compose.ui.geometry.Offset
 import com.tencent.kuikly.compose.ui.geometry.Size
 import com.tencent.kuikly.compose.ui.geometry.isFinite
+import com.tencent.kuikly.compose.ui.geometry.isSpecified
 import com.tencent.kuikly.compose.ui.text.style.modulate
 import com.tencent.kuikly.core.base.ColorStop
 import com.tencent.kuikly.core.base.DeclarativeBaseView
@@ -271,6 +272,71 @@ sealed class Brush {
             *colorStops,
             start = Offset(0.0f, startY),
             end = Offset(0.0f, endY),
+            tileMode = tileMode
+        )
+
+        /**
+         * Creates a radial gradient with the given colors evenly dispersed within the gradient.
+         *
+         * ```
+         *  Brush.radialGradient(
+         *      listOf(Color.Red, Color.Green, Color.Blue),
+         *      center = Offset(50f, 50f),
+         *      radius = 50f
+         * )
+         * ```
+         *
+         * @param colors Colors to be rendered as part of the gradient
+         * @param center Center position of the radial gradient. Defaults to
+         * [Offset.Unspecified], which resolves to the center of the drawing area
+         * @param radius Radius of the radial gradient. Defaults to
+         * [Float.POSITIVE_INFINITY], which resolves to the farthest corner of the drawing area
+         * @param tileMode Determines the behavior outside the gradient bounds. Only
+         * [TileMode.Clamp] is honored by the Kuikly renderer
+         */
+        @Stable
+        fun radialGradient(
+            colors: List<Color>,
+            center: Offset = Offset.Unspecified,
+            radius: Float = Float.POSITIVE_INFINITY,
+            tileMode: TileMode = TileMode.Clamp
+        ): Brush = RadialGradient(
+            colors = colors,
+            stops = null,
+            center = center,
+            radius = radius,
+            tileMode = tileMode
+        )
+
+        /**
+         * Creates a radial gradient with the provided colors at the given color stop offsets.
+         *
+         * ```
+         *  Brush.radialGradient(
+         *      0.0f to Color.Red,
+         *      0.3f to Color.Green,
+         *      1.0f to Color.Blue,
+         *      radius = 100f
+         * )
+         * ```
+         *
+         * @param colorStops Colors and their offset in the gradient area (0 = center, 1 = radius)
+         * @param center Center position of the radial gradient
+         * @param radius Radius of the radial gradient
+         * @param tileMode Determines the behavior outside the gradient bounds. Only
+         * [TileMode.Clamp] is honored by the Kuikly renderer
+         */
+        @Stable
+        fun radialGradient(
+            vararg colorStops: Pair<Float, Color>,
+            center: Offset = Offset.Unspecified,
+            radius: Float = Float.POSITIVE_INFINITY,
+            tileMode: TileMode = TileMode.Clamp
+        ): Brush = RadialGradient(
+            colors = List<Color>(colorStops.size) { i -> colorStops[i].second },
+            stops = List<Float>(colorStops.size) { i -> colorStops[i].first },
+            center = center,
+            radius = radius,
             tileMode = tileMode
         )
     }
@@ -636,5 +702,119 @@ class LinearGradient internal constructor(
                 startValue +
                 endValue +
                 "tileMode=$tileMode)"
+    }
+}
+
+/**
+ * Brush implementation used to apply a radial gradient on a given [Paint].
+ *
+ * Unlike upstream Compose, the shader here is a plain Kotlin object lowered by
+ * [RadialGradient.toKuiklyRadialGradient] to the core canvas `radial-gradient` style.
+ */
+@Immutable
+class RadialGradient internal constructor(
+    val colors: List<Color>,
+    val stops: List<Float>? = null,
+    val center: Offset,
+    val radius: Float,
+    val tileMode: TileMode = TileMode.Clamp
+) : Brush() {
+
+    override val intrinsicSize: Size
+        get() = if (radius.isFinite() && radius >= 0f) Size(radius * 2, radius * 2) else Size.Unspecified
+
+    val colorStops: ArrayList<ColorStop> by lazy {
+        val tStops = stops ?: computeEvenlyDistributedStops(colors.size)
+        val res = arrayListOf<ColorStop>()
+        colors.forEachIndexed { index, color ->
+            val stop = tStops.getOrNull(index) ?: 1f
+            res.add(ColorStop(color.toKuiklyColor(), stop))
+        }
+        res
+    }
+
+    override fun applyTo(size: Size, p: Paint, alpha: Float) {
+        p.alpha = DefaultAlpha
+        val centerValid = center.isSpecified && center.isFinite
+        p.shader = if (centerValid && radius.isFinite() && alpha == DefaultAlpha) {
+            this
+        } else {
+            val fallbackX = if (size.width.isFinite()) size.width / 2f else 0f
+            val fallbackY = if (size.height.isFinite()) size.height / 2f else 0f
+            val resolvedCenter = when {
+                centerValid -> center
+                !center.isSpecified -> Offset(fallbackX, fallbackY)
+                else -> Offset(
+                    if (center.x.isFinite()) center.x else fallbackX,
+                    if (center.y.isFinite()) center.y else fallbackY
+                )
+            }
+            val resolvedRadius = when {
+                radius.isFinite() -> radius
+                size.width.isFinite() && size.height.isFinite() -> farthestCornerRadius(resolvedCenter, size)
+                else -> 0f
+            }
+            RadialGradient(
+                colors = if (alpha == DefaultAlpha) colors else colors.map { it.modulate(alpha) },
+                stops = stops,
+                center = resolvedCenter,
+                radius = resolvedRadius,
+                tileMode = tileMode
+            )
+        }
+    }
+
+    override fun applyTo(view: DeclarativeBaseView<*, *>, alpha: Float) {
+        // View background does not support radial gradients; fall back to the first color.
+        val color = colors.firstOrNull()?.modulate(alpha) ?: Color.Transparent
+        view.getViewAttr().backgroundColor(color.toKuiklyColor())
+    }
+
+    override fun copy(alpha: Float): RadialGradient {
+        return RadialGradient(
+            colors = colors.map { it.modulate(alpha) },
+            stops = stops,
+            center = center,
+            radius = radius,
+            tileMode = tileMode
+        )
+    }
+
+    private fun computeEvenlyDistributedStops(colorCount: Int): List<Float> {
+        if (colorCount <= 1) {
+            return listOf(0f)
+        }
+        return List(colorCount) { i -> i.toFloat() / (colorCount - 1) }
+    }
+
+    /** Distance from [center] to the farthest corner of [size] (CSS `farthest-corner`). */
+    private fun farthestCornerRadius(center: Offset, size: Size): Float {
+        val dx = maxOf(abs(center.x), abs(center.x - size.width))
+        val dy = maxOf(abs(center.y), abs(center.y - size.height))
+        return kotlin.math.sqrt(dx * dx + dy * dy)
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is RadialGradient) return false
+        return colors == other.colors &&
+                stops == other.stops &&
+                center == other.center &&
+                radius == other.radius &&
+                tileMode == other.tileMode
+    }
+
+    override fun hashCode(): Int {
+        var result = colors.hashCode()
+        result = 31 * result + (stops?.hashCode() ?: 0)
+        result = 31 * result + center.hashCode()
+        result = 31 * result + radius.hashCode()
+        result = 31 * result + tileMode.hashCode()
+        return result
+    }
+
+    override fun toString(): String {
+        return "RadialGradient(colors=$colors, stops=$stops, " +
+                "center=$center, radius=$radius, tileMode=$tileMode)"
     }
 }

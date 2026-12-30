@@ -17,11 +17,13 @@ package com.tencent.kuikly.core.render.android.expand.component
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.Region
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -652,10 +654,10 @@ private class DrawStyle(private val kuiklyContext: IKuiklyRenderContext?) {
     var lineDash: DashPathEffect? = null
     var drawStyle = Paint.Style.STROKE
     var fillColor: Int? = null
-    var fillGradient: LinearGradient? = null
+    var fillGradient: Shader? = null
 
     var strokeColor: Int? = null
-    var strokeGradient: LinearGradient? = null
+    var strokeGradient: Shader? = null
     var textAlign = Paint.Align.LEFT
     var typeface: Typeface? = null
     var textSize: Float = kuiklyContext.toPxF(15f)
@@ -715,56 +717,123 @@ private class DrawStyle(private val kuiklyContext: IKuiklyRenderContext?) {
         paint.setPathEffect(lineDash)
     }
 
-    private fun internalApplyStyle(gradient: LinearGradient?, color: Int?, paint: Paint) {
+    private fun internalApplyStyle(gradient: Shader?, color: Int?, paint: Paint) {
         if (color != null) {
             paint.color = color
             paint.shader = null
             return
         }
         if (gradient != null) {
+            paint.color = Color.BLACK
             paint.shader = gradient
             return
         }
     }
 
-    private fun tryParseGradient(style: String): LinearGradient? {
-        val gradientPrefix = "linear-gradient"
-        return if (style.startsWith(gradientPrefix)) {
-            createLinearGradient(style.substring(gradientPrefix.length))
-        } else {
-            null
+    private fun tryParseGradient(style: String): Shader? {
+        return when {
+            style.startsWith(LINEAR_GRADIENT_PREFIX) ->
+                createLinearGradient(style.substring(LINEAR_GRADIENT_PREFIX.length))
+            style.startsWith(RADIAL_GRADIENT_PREFIX) ->
+                createRadialGradient(style.substring(RADIAL_GRADIENT_PREFIX.length))
+            else -> null
         }
     }
 
-    private fun createLinearGradient(params: String): LinearGradient {
+    private fun createLinearGradient(params: String): Shader {
         val paramsJSON = params.toJSONObjectSafely()
         val leftX = kuiklyContext.toPxF(paramsJSON.optDouble("x0").toFloat())
         val leftY = kuiklyContext.toPxF(paramsJSON.optDouble("y0").toFloat())
         val rightX = kuiklyContext.toPxF(paramsJSON.optDouble("x1").toFloat())
         val rightY = kuiklyContext.toPxF(paramsJSON.optDouble("y1").toFloat())
-        val colorStops = paramsJSON.optString("colorStops").split(",")
-        val colors = IntArray(colorStops.size)
-        val positions = FloatArray(colorStops.size)
-        colorStops.forEachIndexed { index, s ->
-            val colorAndPosition = s.split(" ")
-            colors[index] = colorAndPosition[0].toColor()
-            positions[index] = colorAndPosition[1].toFloat()
+        val stops = parseGradientColorStops(paramsJSON.optString("colorStops"))
+        val coordsValid = leftX.isFinite() && leftY.isFinite() && rightX.isFinite() && rightY.isFinite()
+        if (!coordsValid || stops == null) {
+            return LinearGradient(0f, 0f, 1f, 0f, intArrayOf(0, 0), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
         }
         return LinearGradient(
             leftX,
             leftY,
             rightX,
             rightY,
-            colors,
-            positions,
+            stops.first,
+            stops.second,
             Shader.TileMode.CLAMP
         )
     }
 
+    /**
+     * 解析 `radial-gradient{...}` 为 Android [RadialGradient]。
+     *
+     * Android 原生仅支持单圆渐变：两圆同心且 `0 < r0 < r1` 时将停点重映射到 `[r0/r1, 1]`
+     * 并在起点插入首色以保持内圆纯色；其余情况忽略起始圆，仅按结束圆绘制。
+     * 参数异常时返回全透明 shader，避免回退为普通颜色解析。
+     */
+    private fun createRadialGradient(params: String): Shader {
+        val paramsJSON = params.toJSONObjectSafely()
+        val x0 = kuiklyContext.toPxF(paramsJSON.optDouble("x0").toFloat())
+        val y0 = kuiklyContext.toPxF(paramsJSON.optDouble("y0").toFloat())
+        val r0 = kuiklyContext.toPxF(paramsJSON.optDouble("r0").toFloat())
+        val x1 = kuiklyContext.toPxF(paramsJSON.optDouble("x1").toFloat())
+        val y1 = kuiklyContext.toPxF(paramsJSON.optDouble("y1").toFloat())
+        val r1 = kuiklyContext.toPxF(paramsJSON.optDouble("r1").toFloat())
+        val stops = parseGradientColorStops(paramsJSON.optString("colorStops"))
+        val coordsValid = x0.isFinite() && y0.isFinite() && r0.isFinite() &&
+            x1.isFinite() && y1.isFinite() && r1.isFinite()
+        if (!coordsValid || r0 < 0f || r1 <= 0f || stops == null) {
+            return RadialGradient(0f, 0f, 1f, intArrayOf(0, 0), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+        }
+        val colors = stops.first
+        val positions = stops.second
+        val concentric = x0 == x1 && y0 == y1 && r0 > 0f && r0 < r1
+        if (!concentric) {
+            return RadialGradient(x1, y1, r1, colors, positions, Shader.TileMode.CLAMP)
+        }
+        // 内圆之外才发生渐变；内圆之内 CLAMP 到第一个颜色。
+        val start = r0 / r1
+        val mapped = FloatArray(positions.size + 1)
+        val mappedColors = IntArray(colors.size + 1)
+        mapped[0] = 0f
+        mappedColors[0] = colors[0]
+        for (i in positions.indices) {
+            mapped[i + 1] = start + positions[i] * (1f - start)
+            mappedColors[i + 1] = colors[i]
+        }
+        return RadialGradient(x1, y1, r1, mappedColors, mapped, Shader.TileMode.CLAMP)
+    }
+
+    /** 解析 "<color> <stop01>,<color> <stop01>" 形式，非法输入返回 null。 */
+    private fun parseGradientColorStops(colorStopStr: String): Pair<IntArray, FloatArray>? {
+        if (colorStopStr.isEmpty()) {
+            return null
+        }
+        val colorStops = colorStopStr.split(",")
+        val colors = IntArray(colorStops.size)
+        val positions = FloatArray(colorStops.size)
+        colorStops.forEachIndexed { index, s ->
+            val colorAndPosition = s.split(" ")
+            if (colorAndPosition.size < 2) {
+                return null
+            }
+            val stop = colorAndPosition[1].toFloatOrNull()
+            if (stop == null || !stop.isFinite()) {
+                return null
+            }
+            colors[index] = colorAndPosition[0].toColor()
+            positions[index] = stop
+        }
+        // Android 渐变要求至少两个颜色停点
+        if (colors.size < 2) {
+            return Pair(intArrayOf(colors[0], colors[0]), floatArrayOf(0f, 1f))
+        }
+        return Pair(colors, positions)
+    }
 
     companion object {
         private const val LINE_CAP_TYPE_BUTT = "butt"
         private const val LINE_CAP_TYPE_ROUND = "round"
         private const val LINE_CAP_TYPE_SQUARE = "square"
+        private const val LINEAR_GRADIENT_PREFIX = "linear-gradient"
+        private const val RADIAL_GRADIENT_PREFIX = "radial-gradient"
     }
 }

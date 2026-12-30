@@ -34,6 +34,7 @@ import com.tencent.kuikly.compose.foundation.layout.Column
 import com.tencent.kuikly.compose.foundation.layout.Row
 import com.tencent.kuikly.compose.foundation.layout.fillMaxSize
 import com.tencent.kuikly.compose.foundation.layout.fillMaxWidth
+import com.tencent.kuikly.compose.foundation.layout.height
 import com.tencent.kuikly.compose.foundation.layout.offset
 import com.tencent.kuikly.compose.foundation.layout.padding
 import com.tencent.kuikly.compose.foundation.layout.size
@@ -116,6 +117,7 @@ class CanvasDemo : ComposeContainer() {
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 )
                 CanvasAPIDemo()
+                RadialGradientDemo()
                 CanvasDemoContent()
                 ArcDemo()
                 TranslatePathDemo()
@@ -1103,4 +1105,34 @@ private fun ChangeThemeDemo() {
         )
     }
 
+}
+
+/** Compose DSL 的径向渐变：Brush.radialGradient 可用于填充、描边与线段。 */
+@Composable
+private fun RadialGradientDemo() {
+    Text("Brush.radialGradient 示例", fontSize = 14.sp)
+    Canvas(modifier = Modifier.fillMaxWidth().height(160.dp).background(Color.White)) {
+        val radius = size.minDimension / 2
+        drawCircle(
+            brush = Brush.radialGradient(
+                0f to Color.Yellow,
+                1f to Color.Red,
+                center = Offset(size.width / 4, size.height / 2),
+                radius = radius
+            ),
+            radius = radius,
+            center = Offset(size.width / 4, size.height / 2)
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                listOf(Color.Green, Color.Blue),
+                center = Offset(size.width * 3 / 4, size.height / 2),
+                // 半径需覆盖矩形边框，否则边框全部落在 CLAMP 区，看起来像纯色描边
+                radius = radius * 1.6f
+            ),
+            topLeft = Offset(size.width / 2, size.height / 2 - radius),
+            size = Size(radius * 2, radius * 2),
+            style = Stroke(width = 8f)
+        )
+    }
 }

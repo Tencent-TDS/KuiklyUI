@@ -20,6 +20,7 @@ package com.tencent.kuikly.compose.ui.text.style
 import com.tencent.kuikly.compose.ui.graphics.Brush
 import com.tencent.kuikly.compose.ui.graphics.Color
 import com.tencent.kuikly.compose.ui.graphics.LinearGradient
+import com.tencent.kuikly.compose.ui.graphics.RadialGradient
 import com.tencent.kuikly.compose.ui.graphics.SolidColor
 import com.tencent.kuikly.compose.ui.graphics.lerp as lerpColor
 import com.tencent.kuikly.compose.ui.graphics.isSpecified
@@ -81,6 +82,8 @@ internal interface TextForegroundStyle {
                 null -> Unspecified
                 is SolidColor -> from(brush.value.modulate(alpha))
                 is LinearGradient -> BrushStyle(brush, alpha)
+                // Text only supports linear gradients; fall back to the first color.
+                is RadialGradient -> from(brush.colors.firstOrNull()?.modulate(alpha) ?: Color.Unspecified)
 //                is ShaderBrush -> BrushStyle(brush, alpha)
             }
         }

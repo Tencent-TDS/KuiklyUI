@@ -129,8 +129,10 @@ interface ContextApi : PathApi {
     fun fill()
     fun strokeStyle(color: Color)
     fun strokeStyle(linearGradient: CanvasLinearGradient)
+    fun strokeStyle(radialGradient: CanvasRadialGradient)
     fun fillStyle(color: Color)
     fun fillStyle(linearGradient: CanvasLinearGradient)
+    fun fillStyle(radialGradient: CanvasRadialGradient)
     fun lineWidth(width: Float)
     fun setLineDash(intervals: List<Float>)
     fun lineCapRound()
@@ -150,6 +152,12 @@ interface ContextApi : PathApi {
     fun transform(array: FloatArray)
 
     fun createLinearGradient(x0: Float, y0: Float, x1: Float, y1: Float): CanvasLinearGradient
+    fun createRadialGradient(x0: Float, y0: Float, r0: Float, x1: Float, y1: Float, r1: Float): CanvasRadialGradient
+
+    @Deprecated(
+        "立即绘制且仅部分平台支持的旧接口；请改用六参数 createRadialGradient 配合 addColorStop 与 fillStyle/strokeStyle。",
+        level = DeprecationLevel.WARNING
+    )
     fun createRadialGradient(x0: Float, y0: Float, r0: Float, x1: Float, y1: Float, r1: Float, alpha: Float, vararg colors: Color)
 
     fun textAlign(textAlign: TextAlign)
@@ -352,6 +360,13 @@ open class CanvasContext(private val renderView: RenderView, private val pagerId
         enqueue("strokeStyle", params.toString())
     }
 
+    override fun strokeStyle(radialGradient: CanvasRadialGradient) {
+        val params = JSONObject().apply {
+            put("style", radialGradient.toString())
+        }
+        enqueue("strokeStyle", params.toString())
+    }
+
     /**
      * 设置填充颜色。
      * @param color 填充颜色
@@ -372,6 +387,18 @@ open class CanvasContext(private val renderView: RenderView, private val pagerId
         // 将线性渐变转换为 JSON 格式
         val params = JSONObject().apply {
             put("style", linearGradient.toString())
+        }
+        enqueue("fillStyle", params.toString())
+    }
+
+    /**
+     * 设置填充样式为指定的径向渐变。
+     *
+     * @param radialGradient 要设置的径向渐变。
+     */
+    override fun fillStyle(radialGradient: CanvasRadialGradient) {
+        val params = JSONObject().apply {
+            put("style", radialGradient.toString())
         }
         enqueue("fillStyle", params.toString())
     }
@@ -496,8 +523,24 @@ open class CanvasContext(private val renderView: RenderView, private val pagerId
     }
 
     /**
+     * 创建径向渐变对象，需通过 [addColorStop][CanvasRadialGradient.addColorStop] 添加颜色停点，
+     * 再传给 [fillStyle] 或 [strokeStyle] 使用（对齐 h5 canvas 的 createRadialGradient 语义）。
+     *
+     * @param x0 起始圆圆心 x 坐标
+     * @param y0 起始圆圆心 y 坐标
+     * @param r0 起始圆半径
+     * @param x1 结束圆圆心 x 坐标
+     * @param y1 结束圆圆心 y 坐标
+     * @param r1 结束圆半径
+     */
+    override fun createRadialGradient(x0: Float, y0: Float, r0: Float, x1: Float, y1: Float, r1: Float): CanvasRadialGradient {
+        return CanvasRadialGradient(x0, y0, r0, x1, y1, r1)
+    }
+
+    /**
      * 创建径向渐变（创建即自动立马绘制该径向渐变，无需fillStyle）。
-     * 注：暂时仅iOS平台支持
+     * 注：该旧接口立即铺满画布、不支持路径裁剪与颜色停点位置，且并非全平台支持；
+     * 新代码请使用 [createRadialGradient] 的六参数重载。
      * @param x0：圆心的x坐标（开始圆）。
      * @param y0：圆心的y坐标（开始圆）。
      * @param r0：开始圆的半径。
@@ -507,6 +550,10 @@ open class CanvasContext(private val renderView: RenderView, private val pagerId
      * @param alpha 整体透明度，一般为1f, 取值[0f, 1f]
      * @param colors 渐变中的颜色数组
      */
+    @Deprecated(
+        "立即绘制且仅部分平台支持的旧接口；请改用六参数 createRadialGradient 配合 addColorStop 与 fillStyle/strokeStyle。",
+        level = DeprecationLevel.WARNING
+    )
     override fun createRadialGradient(x0: Float, y0: Float, r0: Float, x1: Float, y1: Float, r1: Float, alpha: Float, vararg colors: Color) {
         val params = JSONObject()
         params.put("x0", x0)
@@ -762,6 +809,59 @@ class CanvasLinearGradient(val x0: Float, val y0: Float, val x1: Float, val y1: 
             put("y0", y0)
             put("x1", x1)
             put("y1", y1)
+            put("colorStops", colorStopStr)
+        }.toString()
+    }
+
+}
+
+/**
+ * CanvasRadialGradient 表示一个径向（两圆）渐变，对齐 h5 canvas 的
+ * createRadialGradient(x0, y0, r0, x1, y1, r1) 语义。
+ *
+ * 渐变沿起始圆 (x0, y0, r0) 到结束圆 (x1, y1, r1) 插值，颜色停点位置 0 对应起始圆、
+ * 1 对应结束圆。创建后需通过 [addColorStop] 添加颜色停点，再传给
+ * [CanvasContext.fillStyle] 或 [CanvasContext.strokeStyle]。
+ *
+ * @property x0 起始圆圆心 x 坐标。
+ * @property y0 起始圆圆心 y 坐标。
+ * @property r0 起始圆半径。
+ * @property x1 结束圆圆心 x 坐标。
+ * @property y1 结束圆圆心 y 坐标。
+ * @property r1 结束圆半径。
+ */
+class CanvasRadialGradient(
+    val x0: Float, val y0: Float, val r0: Float,
+    val x1: Float, val y1: Float, val r1: Float
+) {
+    // 用于存储渐变中的颜色停点
+    private val colorStops = fastArrayListOf<ColorStop>()
+
+    /**
+     * 向渐变中添加一个颜色停点。
+     *
+     * @param stopIn01 颜色停点的位置，范围在 0 到 1 之间。
+     * @param color 颜色停点的颜色。
+     */
+    fun addColorStop(stopIn01: Float, color: Color) {
+        colorStops.add(ColorStop(color, stopIn01))
+    }
+
+    override fun toString(): String {
+        var colorStopStr = ""
+        for (item in colorStops) {
+            colorStopStr += "$item,"
+        }
+        if (colorStopStr.isNotEmpty()) {
+            colorStopStr = colorStopStr.substring(0, colorStopStr.length - 1)
+        }
+        return "radial-gradient" + JSONObject().apply {
+            put("x0", x0)
+            put("y0", y0)
+            put("r0", r0)
+            put("x1", x1)
+            put("y1", y1)
+            put("r1", r1)
             put("colorStops", colorStopStr)
         }.toString()
     }

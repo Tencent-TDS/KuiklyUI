@@ -109,17 +109,26 @@ object RichTextProcessor : IRichTextProcessor {
             // calculating actual width, after calculation,
             // if exceeds one line, then need to set to multi-line wrapping
             ele.style.whiteSpace = "pre-wrap"
+            ele.style.textOverflow = ""
+            ele.style.overflowX = ""
             ele.style.overflowY = "hidden"
         } else if (lines == 1) {
             // Single line with ellipsis
+            ele.style.display = "inline-block"
+            ele.style.asDynamic().webkitLineClamp = ""
+            ele.style.asDynamic().webkitBoxOrient = ""
             ele.style.whiteSpace = "nowrap"
             ele.style.textOverflow = "ellipsis"
+            ele.style.overflowX = "hidden"
+            ele.style.overflowY = "hidden"
         } else {
             // Clear multi-line style
             ele.style.display = "inline-block"
             ele.style.asDynamic().webkitLineClamp = ""
             ele.style.asDynamic().webkitBoxOrient = ""
             ele.style.whiteSpace = "pre-wrap"
+            ele.style.textOverflow = ""
+            ele.style.overflowX = ""
             ele.style.overflowY = "hidden"
         }
     }

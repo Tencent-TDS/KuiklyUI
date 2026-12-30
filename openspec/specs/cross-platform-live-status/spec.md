@@ -20,7 +20,7 @@ The system SHALL expose a platform-independent `LiveStatusModule` with `queryCap
 
 #### Scenario: Missing or malformed native callback payload
 - **WHEN** a native bridge callback returns `null` or omits `code`
-- **THEN** `LiveStatusModule` returns `CODE_UNSUPPORTED` (with `Capability.UNSUPPORTED`) instead of treating the call as success
+- **THEN** `LiveStatusModule` falls back `code` to `CODE_UNSUPPORTED` instead of treating the call as success, and parses `capability` from the payload as-is (defaulting to `Capability.UNSUPPORTED` when `json` is `null` or omits `capability`)
 
 ### Requirement: Idempotent, monotonic, terminal-safe updates
 
@@ -44,7 +44,7 @@ The render-layer Store SHALL ignore updates whose `revision` is not greater than
 
 ### Requirement: Adapter injection and safe absence (iOS)
 
-`core-render-ios` SHALL include a built-in `KRLiveStatusModule` and the `KRLiveStatusProtocol` injection point via `registerLiveStatusHandler:`. When no handler is injected, every mutating or capability method SHALL return `UNSUPPORTED` without throwing (while still persisting `_pendingCleanupIds` for ending calls so cleanup runs after handler re-injection). Render modules MUST NOT raise deployment target and MUST NOT depend directly on `ActivityKit`.
+`core-render-ios` SHALL include a built-in `KRLiveStatusModule` and the `KRLiveStatusProtocol` injection point via `registerLiveStatusHandler:`. When no handler is injected, `queryCapability`, `start`, `end`, `endAll`, and terminal `update` calls SHALL return `UNSUPPORTED` without throwing (while ending calls still persist `_pendingCleanupIds` so cleanup runs after handler re-injection), and non-terminal `update` calls update only the local record and return `CODE_OK` with `capability = UNSUPPORTED`. Render modules MUST NOT raise deployment target and MUST NOT depend directly on `ActivityKit`.
 
 #### Scenario: No handler injected
 - **WHEN** a host does not inject a handler and a page calls `queryCapability`

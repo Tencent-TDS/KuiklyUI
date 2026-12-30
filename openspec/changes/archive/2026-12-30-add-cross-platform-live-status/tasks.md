@@ -48,13 +48,13 @@
 
 ## 8. 编译与手动验证
 
-- [x] 8.1 编译验证：`:core:compileDebugKotlinAndroid`、`:core:compileKotlinJs`、`:demo:compileDebugKotlinAndroid`、iosApp xcodebuild（含 Widget Extension）、`2.0_ohos_demo_build.sh` + `hvigorw assembleHap`
+- [x] 8.1 编译验证：`:core:compileDebugKotlinAndroid`、`:demo:compileDebugKotlinAndroid`、`iosApp` `xcodebuild`（含 `LiveStatusWidget` Extension）（鸿蒙构建未随本 PR 交付）
 - [x] 8.0 输出手动测试方案 `test-plan.md`（API 覆盖、K↔N 日志约定、通道用例 C01–C21、视觉用例 V01–V16、回传格式）
-- [x] 8.1a 修复 B2：鸿蒙通知设置 `tapDismissed: false`，避免点击跳转后被对账为 `DISMISSED`
-- [x] 8.1b K↔N 通道日志：Kotlin `[K-skip]/[K->N]/[N->K]`，iOS/鸿蒙 `[N-recv]/[Store]/[Adapter]/[N->K event]/[System]/[Reconcile]`，Demo `[Page]`
-- [x] 8.1c Demo 补齐测试入口（C02–C22，按钮带用例编号，自动 PASS/FAIL），并修复 G1/G3/D3
-- [x] 8.1d iOS 自动巡检在模拟器验证：C01–C17 共 18 项 PASS=18 FAIL=0
-- [x] 8.1e Demo 新增 `auto=1` 自动巡检模式（三端通用，页面日志自动 PASS/FAIL）
+- [ ] 8.1a （未随本 PR 交付）修复 B2：鸿蒙通知设置 `tapDismissed: false`，避免点击跳转后被对账为 `DISMISSED`
+- [x] 8.1b K↔N 通道日志：Kotlin `[K-skip]/[K->N]/[N->K]`，iOS `[N-recv]/[Store]/[Adapter]/[N->K event]/[System]/[Reconcile]`，Demo `[Page]`（已完成脱敏）
+- [x] 8.1c Demo 页更新：当前交付纯本地 8 阶段打车剧本与 `orderId` 绑定校验（`LiveStatusDemoPage.kt`）
+- [x] 8.1d iOS 模拟器手动验证通过（灵动岛展开态分区点击、生命周期更新与结束）
+- [ ] 8.1e （未随本 PR 交付）Demo 三端通用 `auto=1` 自动巡检模式
 - [ ] 8.2 iOS 手动测试：按 test-plan C01–C22、V01–V16 执行并回传
 - [ ] 8.3 鸿蒙手动测试：按 test-plan C01–C22、V01–V16 执行并回传
 - [ ] 8.4 Android 手动测试：按 test-plan C01–C22、V01–V16 执行并回传
@@ -78,4 +78,4 @@
 ## 10. 文档
 
 - [x] 10.1 新增接入文档 `docs/API/live-status/overview.md` 与 `docs/API/live-status/ios.md`（API、iOS 能力/适配/接入/高阶/注意事项），在 `docs/API/modules/overview.md` 添加入口并注册到 `docs/sidebar/zh.ts`「实时消息（LiveStatus）」分组（Android / HarmonyOS 暂未交付，不随本 PR 提交）
-- [x] 10.2 `design.md` 同步 Android 基线档落地事实（去掉未实现的 `setUsesChronometer` 描述、补充零环境升级实现记录、调整 M4 里程碑）
+- [ ] 10.2 （未随本 PR 交付）`design.md` 同步 Android 基线档落地事实（去掉未实现的 `setUsesChronometer` 描述、补充零环境升级实现记录、调整 M4 里程碑）

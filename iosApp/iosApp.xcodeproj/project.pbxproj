@@ -10,17 +10,27 @@
 		058557BB273AAA24004C7B11 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 058557BA273AAA24004C7B11 /* Assets.xcassets */; };
 		058557D9273AAEEB004C7B11 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 058557D8273AAEEB004C7B11 /* Preview Assets.xcassets */; };
 		2152FB042600AC8F00CF470E /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2152FB032600AC8F00CF470E /* iOSApp.swift */; };
+		3802D28E96AC7D2E07B44813 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9078A8DE508E6DEA7A6C7206 /* WidgetKit.framework */; };
 		3A622B9B2AB052B0002410B8 /* TDFTestModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 3A622B982AB052B0002410B8 /* TDFTestModule.m */; };
 		3A622B9C2AB052B0002410B8 /* KRNewTestModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 3A622B992AB052B0002410B8 /* KRNewTestModule.m */; };
 		3A622BA02AB052B0002410B8 /* KRMyModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 3A622BA12AB052B0002410B8 /* KRMyModule.m */; };
 		3AF526722A9309C300A93682 /* RootViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 3AF526712A9309C300A93682 /* RootViewController.m */; };
+		423167A8463772F585535285 /* KuiklyLiveStatusHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 373472B6EE85463A91309CFF /* KuiklyLiveStatusHandler.swift */; };
+		461445893EF98FED4F9483CE /* LiveStatusWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0E363DB5AD61FF26C97C053F /* LiveStatusWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		6E30A1432E5E1EF8174866F4 /* ActivityKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D110A95984EF699527E32096 /* ActivityKit.framework */; };
+		6EEC7672E96F196F797D6318 /* KuiklyLiveStatusWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C26A326E66C219B80DC03F9 /* KuiklyLiveStatusWidget.swift */; };
 		7126B4462E1E726900B6B1D9 /* KRTabbarView.m in Sources */ = {isa = PBXBuildFile; fileRef = 7126B4452E1E709000B6B1D9 /* KRTabbarView.m */; };
 		7555FF83242A565900829871 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7555FF82242A565900829871 /* ContentView.swift */; };
+		A1440694FFB448869DCCC860 /* KuiklyLiveStatusAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F24E69F9AA45272901E3DDE /* KuiklyLiveStatusAttributes.swift */; };
 		AA00000100000000000000A1 /* KRInteropPerfTestModule.m in Sources */ = {isa = PBXBuildFile; fileRef = AA00000100000000000000B1 /* KRInteropPerfTestModule.m */; };
 		AAEA1C808D295174487047AD /* libPods-iosApp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 389E5FAFF97F19DA513B54A5 /* libPods-iosApp.a */; };
 		AC11B4462E1E726900B6B1D9 /* KRMyDemoCustomView.m in Sources */ = {isa = PBXBuildFile; fileRef = AC11B4452E1E709000B6B1D9 /* KRMyDemoCustomView.m */; };
 		AFEB55D22D9C17820014FCBD /* Satisfy-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AFEB55D12D9C17820014FCBD /* Satisfy-Regular.ttf */; };
 		C125EBCC2D96FBE200FBFA34 /* KRAPNGViewHandler.m in Sources */ = {isa = PBXBuildFile; fileRef = C125EBCA2D96FBE200FBFA34 /* KRAPNGViewHandler.m */; };
+		D79E20DD0D4FA510E0E165E6 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E7B87278A7FF895482D6C36D /* Foundation.framework */; };
+		DCD4FB70252134F22F68BD65 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AE742373403EB9507F3910C8 /* SwiftUI.framework */; };
+		F1A71E2491FDA1B02975B2BB /* KuiklyLiveStatusAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F24E69F9AA45272901E3DDE /* KuiklyLiveStatusAttributes.swift */; };
+		FAF5287D518A568EEFC77922 /* LiveStatusWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B56054EADCA63484F03582E /* LiveStatusWidgetBundle.swift */; };
 		FF047757288C4842008D3F39 /* NSObject+RIJCategory.m in Sources */ = {isa = PBXBuildFile; fileRef = FF047756288C4842008D3F39 /* NSObject+RIJCategory.m */; };
 		FF05C63C29C84FFF00C5E02A /* KuiklyRenderViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = FF05C63A29C84FFF00C5E02A /* KuiklyRenderViewController.m */; };
 		FF05C63F29C850BC00C5E02A /* KuiklyRenderComponentExpandHandler.m in Sources */ = {isa = PBXBuildFile; fileRef = FF05C63E29C850BC00C5E02A /* KuiklyRenderComponentExpandHandler.m */; };
@@ -34,10 +44,38 @@
 		FFEDDC7B2AA6F0980000420F /* NativeAppWaterfallViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = FFEDDC7D2AA6F0980000420F /* NativeAppWaterfallViewController.m */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		975C9FB21CD0D87BA65A1DF7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7555FF73242A565900829871 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 34EA405B5D7808C97E1A380B;
+			remoteInfo = LiveStatusWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		4DBAC63BAB85057C728C15AE /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				461445893EF98FED4F9483CE /* LiveStatusWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		058557BA273AAA24004C7B11 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		058557D8273AAEEB004C7B11 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
+		0E363DB5AD61FF26C97C053F /* LiveStatusWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LiveStatusWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		0F24E69F9AA45272901E3DDE /* KuiklyLiveStatusAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KuiklyLiveStatusAttributes.swift; sourceTree = "<group>"; };
+		1B56054EADCA63484F03582E /* LiveStatusWidgetBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveStatusWidgetBundle.swift; sourceTree = "<group>"; };
 		2152FB032600AC8F00CF470E /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
+		373472B6EE85463A91309CFF /* KuiklyLiveStatusHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KuiklyLiveStatusHandler.swift; sourceTree = "<group>"; };
 		389E5FAFF97F19DA513B54A5 /* libPods-iosApp.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-iosApp.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		3A622B972AB052B0002410B8 /* TDFTestModule.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = TDFTestModule.h; sourceTree = "<group>"; };
 		3A622B982AB052B0002410B8 /* TDFTestModule.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = TDFTestModule.m; sourceTree = "<group>"; };
@@ -47,19 +85,25 @@
 		3A622BA22AB052B0002410B8 /* KRMyModule.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = KRMyModule.h; sourceTree = "<group>"; };
 		3AF526702A9309C300A93682 /* RootViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RootViewController.h; sourceTree = "<group>"; };
 		3AF526712A9309C300A93682 /* RootViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RootViewController.m; sourceTree = "<group>"; };
+		5C26A326E66C219B80DC03F9 /* KuiklyLiveStatusWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KuiklyLiveStatusWidget.swift; sourceTree = "<group>"; };
+		694F0BBBDAB1DF374EAB1E44 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		7126B4442E1E708100B6B1D9 /* KRTabbarView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = KRTabbarView.h; sourceTree = "<group>"; };
 		7126B4452E1E709000B6B1D9 /* KRTabbarView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = KRTabbarView.m; sourceTree = "<group>"; };
 		7555FF7B242A565900829871 /* iosApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = iosApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7555FF82242A565900829871 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		7555FF8C242A565B00829871 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		9078A8DE508E6DEA7A6C7206 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/WidgetKit.framework; sourceTree = DEVELOPER_DIR; };
 		AA00000100000000000000B1 /* KRInteropPerfTestModule.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = KRInteropPerfTestModule.m; sourceTree = "<group>"; };
 		AA00000100000000000000B2 /* KRInteropPerfTestModule.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = KRInteropPerfTestModule.h; sourceTree = "<group>"; };
 		AC11B4442E1E708100B6B1D9 /* KRMyDemoCustomView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = KRMyDemoCustomView.h; sourceTree = "<group>"; };
 		AC11B4452E1E709000B6B1D9 /* KRMyDemoCustomView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = KRMyDemoCustomView.m; sourceTree = "<group>"; };
+		AE742373403EB9507F3910C8 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/SwiftUI.framework; sourceTree = DEVELOPER_DIR; };
 		AFEB55D12D9C17820014FCBD /* Satisfy-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Satisfy-Regular.ttf"; sourceTree = "<group>"; };
 		C125EBCA2D96FBE200FBFA34 /* KRAPNGViewHandler.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = KRAPNGViewHandler.m; sourceTree = "<group>"; };
 		C125EBCB2D96FBE200FBFA34 /* KRAPNGViewHandler.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = KRAPNGViewHandler.h; sourceTree = "<group>"; };
 		C57F6971A5640F2A8FDA3C78 /* Pods-iosApp.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-iosApp.release.xcconfig"; path = "Target Support Files/Pods-iosApp/Pods-iosApp.release.xcconfig"; sourceTree = "<group>"; };
+		D110A95984EF699527E32096 /* ActivityKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ActivityKit.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/ActivityKit.framework; sourceTree = DEVELOPER_DIR; };
+		E7B87278A7FF895482D6C36D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		F1A0CBBBE932EBF38B00760C /* Pods-iosApp.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-iosApp.debug.xcconfig"; path = "Target Support Files/Pods-iosApp/Pods-iosApp.debug.xcconfig"; sourceTree = "<group>"; };
 		FF047755288C4842008D3F39 /* NSObject+RIJCategory.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = "NSObject+RIJCategory.h"; sourceTree = "<group>"; };
 		FF047756288C4842008D3F39 /* NSObject+RIJCategory.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = "NSObject+RIJCategory.m"; sourceTree = "<group>"; };
@@ -86,6 +130,17 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		6F63F76DB5CFDA9E5C631E1F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D79E20DD0D4FA510E0E165E6 /* Foundation.framework in Frameworks */,
+				3802D28E96AC7D2E07B44813 /* WidgetKit.framework in Frameworks */,
+				DCD4FB70252134F22F68BD65 /* SwiftUI.framework in Frameworks */,
+				6E30A1432E5E1EF8174866F4 /* ActivityKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		83A38DD41A3EE4289A4363A5 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -109,8 +164,29 @@
 			isa = PBXGroup;
 			children = (
 				389E5FAFF97F19DA513B54A5 /* libPods-iosApp.a */,
+				F9726C28E64CEFCE8FA7FD20 /* iOS */,
 			);
 			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		2B9CA5BAF6969817CC519D23 /* LiveStatusShared */ = {
+			isa = PBXGroup;
+			children = (
+				0F24E69F9AA45272901E3DDE /* KuiklyLiveStatusAttributes.swift */,
+			);
+			name = LiveStatusShared;
+			path = LiveStatusShared;
+			sourceTree = "<group>";
+		};
+		3F789E34FE198B903F87CED3 /* LiveStatusWidget */ = {
+			isa = PBXGroup;
+			children = (
+				5C26A326E66C219B80DC03F9 /* KuiklyLiveStatusWidget.swift */,
+				1B56054EADCA63484F03582E /* LiveStatusWidgetBundle.swift */,
+				694F0BBBDAB1DF374EAB1E44 /* Info.plist */,
+			);
+			name = LiveStatusWidget;
+			path = LiveStatusWidget;
 			sourceTree = "<group>";
 		};
 		4D5AF2F73867F5563F1F911C /* Pods */ = {
@@ -140,6 +216,8 @@
 				7555FF7C242A565900829871 /* Products */,
 				4D5AF2F73867F5563F1F911C /* Pods */,
 				20C14EE155EAD6E18AEF6034 /* Frameworks */,
+				3F789E34FE198B903F87CED3 /* LiveStatusWidget */,
+				2B9CA5BAF6969817CC519D23 /* LiveStatusShared */,
 			);
 			sourceTree = "<group>";
 		};
@@ -147,6 +225,7 @@
 			isa = PBXGroup;
 			children = (
 				7555FF7B242A565900829871 /* iosApp.app */,
+				0E363DB5AD61FF26C97C053F /* LiveStatusWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -166,6 +245,17 @@
 				FFDEA044288C2DF3008534B5 /* KuiklyRenderViewPage.swift */,
 			);
 			path = iosApp;
+			sourceTree = "<group>";
+		};
+		F9726C28E64CEFCE8FA7FD20 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				E7B87278A7FF895482D6C36D /* Foundation.framework */,
+				9078A8DE508E6DEA7A6C7206 /* WidgetKit.framework */,
+				AE742373403EB9507F3910C8 /* SwiftUI.framework */,
+				D110A95984EF699527E32096 /* ActivityKit.framework */,
+			);
+			name = iOS;
 			sourceTree = "<group>";
 		};
 		FF047745288C47A7008D3F39 /* Vendor */ = {
@@ -199,6 +289,7 @@
 				FF151BB72A23A7E800D2BBED /* KRVideoViewHandler.m */,
 				FF5BF16E2B6EC62D001C5632 /* KRFontHanlder.h */,
 				FF5BF16F2B6EC62D001C5632 /* KRFontHanlder.m */,
+				373472B6EE85463A91309CFF /* KuiklyLiveStatusHandler.swift */,
 			);
 			path = Handlers;
 			sourceTree = "<group>";
@@ -258,6 +349,23 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		34EA405B5D7808C97E1A380B /* LiveStatusWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D5384FAD0B40EC873ABD5290 /* Build configuration list for PBXNativeTarget "LiveStatusWidget" */;
+			buildPhases = (
+				77A15BF88CB5FD9E33577D6C /* Sources */,
+				6F63F76DB5CFDA9E5C631E1F /* Frameworks */,
+				750D62D69E8EF93456DA3F73 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LiveStatusWidget;
+			productName = LiveStatusWidget;
+			productReference = 0E363DB5AD61FF26C97C053F /* LiveStatusWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		7555FF7A242A565900829871 /* iosApp */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 7555FFA5242A565B00829871 /* Build configuration list for PBXNativeTarget "iosApp" */;
@@ -268,10 +376,12 @@
 				83A38DD41A3EE4289A4363A5 /* Frameworks */,
 				F44C2254D940F595F3003641 /* [CP] Copy Pods Resources */,
 				933D71A4A92D36640C8F8840 /* [CP] Embed Pods Frameworks */,
+				4DBAC63BAB85057C728C15AE /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				752414388CB441382B76F5EA /* PBXTargetDependency */,
 			);
 			name = iosApp;
 			productName = iosApp;
@@ -308,11 +418,19 @@
 			projectRoot = "";
 			targets = (
 				7555FF7A242A565900829871 /* iosApp */,
+				34EA405B5D7808C97E1A380B /* LiveStatusWidget */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		750D62D69E8EF93456DA3F73 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		7555FF79242A565900829871 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -334,13 +452,9 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-iosApp/Pods-iosApp-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
-			inputPaths = (
-			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-iosApp/Pods-iosApp-frameworks-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -377,13 +491,9 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-iosApp/Pods-iosApp-resources-${CONFIGURATION}-input-files.xcfilelist",
 			);
-			inputPaths = (
-			);
 			name = "[CP] Copy Pods Resources";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-iosApp/Pods-iosApp-resources-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -418,12 +528,83 @@
 				FFEDDC7B2AA6F0980000420F /* NativeAppWaterfallViewController.m in Sources */,
 				3A622B9B2AB052B0002410B8 /* TDFTestModule.m in Sources */,
 				FF05C63F29C850BC00C5E02A /* KuiklyRenderComponentExpandHandler.m in Sources */,
+				F1A71E2491FDA1B02975B2BB /* KuiklyLiveStatusAttributes.swift in Sources */,
+				423167A8463772F585535285 /* KuiklyLiveStatusHandler.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		77A15BF88CB5FD9E33577D6C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6EEC7672E96F196F797D6318 /* KuiklyLiveStatusWidget.swift in Sources */,
+				FAF5287D518A568EEFC77922 /* LiveStatusWidgetBundle.swift in Sources */,
+				A1440694FFB448869DCCC860 /* KuiklyLiveStatusAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		752414388CB441382B76F5EA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = LiveStatusWidget;
+			target = 34EA405B5D7808C97E1A380B /* LiveStatusWidget */;
+			targetProxy = 975C9FB21CD0D87BA65A1DF7 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		4D36EB12A348BBC9D7424280 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 6AMQ8K4YG8;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = LiveStatusWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.tencent.kuiklycore.demo.luoyibu.LiveStatusWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		6712FBB0D96202FBF9C1BC4C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_IDENTITY = "iPhone Distribution: Tencent Technology (Shenzhen) Co., Ltd";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = "";
+				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = HKB8WPFBR9;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = LiveStatusWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.tencent.kuiklycore.demo.db.LiveStatusWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 		7555FFA3242A565B00829871 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -619,6 +800,15 @@
 			buildConfigurations = (
 				7555FFA6242A565B00829871 /* Debug */,
 				7555FFA7242A565B00829871 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D5384FAD0B40EC873ABD5290 /* Build configuration list for PBXNativeTarget "LiveStatusWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6712FBB0D96202FBF9C1BC4C /* Release */,
+				4D36EB12A348BBC9D7424280 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

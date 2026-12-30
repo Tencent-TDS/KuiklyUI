@@ -189,6 +189,15 @@ export const zhSidebar = sidebar({
             children: [
                 "overview.md", 'memory-cache.md', "sp.md", "router.md", "network.md", "notify.md", "snapshot.md","codec.md","calendar.md", "performance.md", "turbo-display.md", "vsync.md", "back-press.md", "font.md", "file.md", "log.md"
             ]
+        },
+        {
+            text: "实时消息（LiveStatus）",
+            prefix: "/API/live-status",
+            collapsible: true,
+            children: [
+                "overview.md",
+                "ios.md"
+            ]
         }
     ],
     "/Compose": [

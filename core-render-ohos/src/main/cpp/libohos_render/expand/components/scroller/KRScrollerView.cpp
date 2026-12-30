@@ -86,6 +86,7 @@ constexpr char kMethodNameContentInset[] = "contentInset";
 constexpr char kMethodNameContentInsetWhenDragEnd[] = "contentInsetWhenEndDrag";
 constexpr char kMethodNameAbortContentOffsetAnimate[] = "abortContentOffsetAnimate";
 constexpr char kMethodNamePrepareForComposeReuse[] = "prepareForComposeReuse";
+constexpr char kMethodNameSetHasPullToRefresh[] = "setHasPullToRefresh";
 
 ArkUI_NodeHandle KRScrollerContentView::CreateNode() {
     return kuikly::util::GetNodeApi()->createNode(ARKUI_NODE_STACK);
@@ -272,6 +273,7 @@ void KRScrollerView::ScrollToTopByFramework() {
     if (GetNode() == nullptr) {
         return;
     }
+    snap_leading_inset_on_stop_ = false;
     auto content_offset = kuikly::util::GetArkUIScrollContentOffset(GetNode());
     if (std::fabs(content_offset.x) < 0.5f && std::fabs(content_offset.y) < 0.5f) {
         // 已经在顶部，无需滚动
@@ -302,6 +304,8 @@ void KRScrollerView::CallMethod(const std::string &method, const KRAnyValue &par
         AbortContentOffsetAnimate();
     } else if (kuikly::util::isEqual(method, kMethodNamePrepareForComposeReuse)) {
         PrepareForComposeReuse();
+    } else if (kuikly::util::isEqual(method, kMethodNameSetHasPullToRefresh)) {
+        has_pull_to_refresh_ = params != nullptr && kuikly::util::isEqual(params->toString(), "1");
     } else {
         IKRRenderViewExport::CallMethod(method, params, callback);
     }
@@ -350,6 +354,7 @@ void KRScrollerView::FireOnScrollEvent(ArkUI_NodeEvent *event) {
 }
 
 void KRScrollerView::FireBeginDragEvent(ArkUI_NodeEvent *event) {
+    snap_leading_inset_on_stop_ = false;
     // 新的拖拽接上还在跑的弹簧滚动，scroll 会话继续，不在这里结束。
     CancelSpringScrollAnimation(false);
     if (!on_drag_begin_callback_) {
@@ -498,6 +503,7 @@ bool KRScrollerView::RegisterWillDragEndEvent(const KRRenderCallback event_callb
  * @param value
  */
 void KRScrollerView::SetContentOffset(const KRAnyValue &value) {
+    snap_leading_inset_on_stop_ = false;
     auto content_offset_splits = kuikly::util::SplitString(value->toString(), ' ');
     auto offset_x = content_offset_splits[0]->toFloat();
     auto offset_y = content_offset_splits[1]->toFloat();
@@ -655,6 +661,7 @@ void KRScrollerView::OnSpringScrollAnimationEnd(uint32_t generation) {
         return;
     }
     spring_anim_running_ = false;
+    snap_leading_inset_on_stop_ = false;
     if (spring_anim_content_inset_) {
         auto inset = spring_anim_content_inset_;
         SetContentInsetMargin(inset->start, inset->top, inset->end, inset->bottom);
@@ -734,6 +741,7 @@ void KRScrollerView::SetContentInsetMargin(float start, float top, float end, fl
 }
 
 void KRScrollerView::SetContentInset(const std::shared_ptr<KRScrollerContentInset> &content_inset) {
+    snap_leading_inset_on_stop_ = false;
     if (!content_view_) {
         return;
     }
@@ -840,11 +848,18 @@ void KRScrollerView::OnScrollStop(ArkUI_NodeEvent *event) {
         // each frame of the spring animation is a non-animated scrollTo, which may report a stop
         return;
     }
-    EndScrollSession();
     current_scroll_state_ = ArkUI_ScrollState::ARKUI_SCROLL_STATE_IDLE;
     if (is_dragging_) {
-        OnWillDragEnd(event);
+        if (OnWillDragEnd(event)) {
+            return;
+        }
+    } else if (snap_leading_inset_on_stop_) {
+        snap_leading_inset_on_stop_ = false;
+        if (TrySnapLeadingInsetIfNeeded()) {
+            return;
+        }
     }
+    EndScrollSession();
     FireEndScrollEvent(event);
     if (auto handler = weak_super_touch_handler_.lock()) {
         handler->ClearNativeTouchConsumer(shared_from_this());
@@ -865,20 +880,22 @@ void KRScrollerView::OnWillScroll(ArkUI_NodeEvent *event) {
             return;
         }
     }
-    if (IsIdeaStateToDraggingState(new_scroll_state) || IsFlingStateToDraggingState(new_scroll_state)) {
+    bool begin_drag = IsIdeaStateToDraggingState(new_scroll_state) || IsFlingStateToDraggingState(new_scroll_state);
+    bool end_drag = is_dragging_ &&
+                    (IsDraggingStateToFlingState(new_scroll_state) || IsDraggingStateToIdeaState(new_scroll_state));
+    current_scroll_state_ = new_scroll_state;
+    if (begin_drag) {
         is_dragging_ = true;
         FireBeginDragEvent(event);
-    } else if (is_dragging_ &&
-        (IsDraggingStateToFlingState(new_scroll_state) || IsDraggingStateToIdeaState(new_scroll_state))) {
+    } else if (end_drag) {
         OnWillDragEnd(event);
     }
-    current_scroll_state_ = new_scroll_state;
     if (auto handler = weak_super_touch_handler_.lock()) {
         handler->SetNativeTouchConsumer(shared_from_this());
     }
 }
 
-void KRScrollerView::OnWillDragEnd(ArkUI_NodeEvent *event) {
+bool KRScrollerView::OnWillDragEnd(ArkUI_NodeEvent *event) {
     is_dragging_ = false;
     if (!is_fling_enabled_) {
         // call scrollBy with 0 velocity to stop fling
@@ -890,6 +907,47 @@ void KRScrollerView::OnWillDragEnd(ArkUI_NodeEvent *event) {
     FireEndDragEvent(event);
     // 先通知松手，再补偿 offset，避免同步 scroll 被误判为仍在拖拽。
     ApplyContentInsetWhenDragEnd();
+
+    // 仅在挂载下拉刷新组件（has_pull_to_refresh_）且为竖向列表时，轻微上滑停在 (0, topInset) 内才
+    // 吸附回列表首项（原生 offset = topInset），避免影响静态 contentInset（如导航栏留白）和横向列表。
+    // FLING 时不依赖速度猜测提前截断，等 ArkUI 惯性自然停稳后再在 OnScrollStop 检查是否落在 (0, topInset)。
+    snap_leading_inset_on_stop_ = false;
+    bool snap_started = false;
+    if (has_pull_to_refresh_ && !direction_row_ && !spring_anim_running_) {
+        bool is_fling = is_fling_enabled_ && current_scroll_state_ == ArkUI_ScrollState::ARKUI_SCROLL_STATE_FLING;
+        if (is_fling) {
+            snap_leading_inset_on_stop_ = true;
+        } else {
+            snap_started = TrySnapLeadingInsetIfNeeded();
+        }
+    }
+    return spring_anim_running_ || snap_started;
+}
+
+bool KRScrollerView::TrySnapLeadingInsetIfNeeded() {
+    if (!has_pull_to_refresh_ || direction_row_ || spring_anim_running_ || !content_view_) {
+        return false;
+    }
+    float leading_inset = current_content_inset_.top;
+    if (leading_inset <= 0.0f) {
+        return false;
+    }
+    auto frame = GetFrame();
+    auto content_frame = content_view_->GetFrame();
+    float max_offset = std::max(0.0f, content_frame.height + leading_inset + current_content_inset_.bottom - frame.height);
+    if (max_offset < leading_inset) {
+        return false;
+    }
+    auto offset = GetContentOffset();
+    constexpr float kLeadingInsetSnapEpsilon = 0.5f;
+    if (offset.y <= kLeadingInsetSnapEpsilon || offset.y >= leading_inset - kLeadingInsetSnapEpsilon) {
+        return false;
+    }
+    if (!StartSpringScrollAnimation(offset.x, leading_inset, 250, 0.0f, 0.0f)) {
+        kuikly::util::SetArkUIContentOffset(GetNode(), offset.x, leading_inset, true, 0, 0, 0);
+        return false;
+    }
+    return true;
 }
 
 // 注册了同步 scroll 时，ArkUI 滚动开始就通知 KRInputFirstGate。滚动停止、弹簧滚动结束或取消、
@@ -1111,6 +1169,8 @@ void KRScrollerView::PrepareForComposeReuse() {
     current_scroll_state_ = ArkUI_ScrollState::ARKUI_SCROLL_STATE_IDLE;
     // Reset drag state
     is_dragging_ = false;
+    has_pull_to_refresh_ = false;
+    snap_leading_inset_on_stop_ = false;
     // Clear PullToRefresh residual
     content_inset_when_drag_end_ = nullptr;
     // Reset velocity calculation state
@@ -1123,6 +1183,7 @@ void KRScrollerView::PrepareForComposeReuse() {
 }
 
 void KRScrollerView::AbortContentOffsetAnimate() {
+    snap_leading_inset_on_stop_ = false;
     // 手指还在拖时不能结束 scroll 会话。弹簧滚动只在没有拖动时取消并结束会话。
     CancelSpringScrollAnimation(!is_dragging_);
     // 正在拖动时 scrollBy(0, 0) 停不住手势，这次滚动还要等 OnScrollStop 结束会话。

@@ -125,7 +125,7 @@ class KRScrollerView : public IKRRenderViewExport {
     void OnScrollFrameBegin(ArkUI_NodeEvent *event);
     void OnScrollStop(ArkUI_NodeEvent *event);
     void OnWillScroll(ArkUI_NodeEvent *event);
-    void OnWillDragEnd(ArkUI_NodeEvent *event);
+    bool OnWillDragEnd(ArkUI_NodeEvent *event);
     void OnScrollStart(ArkUI_NodeEvent *event);
     void OnScrollReachStart(ArkUI_NodeEvent *event);
     bool IsIdeaStateToDraggingState(ArkUI_ScrollState new_scroll_state);
@@ -136,6 +136,7 @@ class KRScrollerView : public IKRRenderViewExport {
     KRPoint GetScrollEventContentOffset();
     KRPoint ToNativeContentOffset(const KRPoint &point);
     void ApplyContentInsetWhenDragEnd();
+    bool TrySnapLeadingInsetIfNeeded();
     void InnerSetBouncesEnable(bool enable);
     void AdjustHeaderBouncesEnableWhenWillScroll(ArkUI_NodeEvent *event);
     void DispatchDidScrollToObservers(KRPoint point);
@@ -173,6 +174,8 @@ class KRScrollerView : public IKRRenderViewExport {
     bool limit_header_bounces_ = false;
     bool current_bounces_enabled_ = false;
     bool is_dragging_ = false;
+    bool has_pull_to_refresh_ = false;
+    bool snap_leading_inset_on_stop_ = false;
     bool is_set_frame_ = false;
     bool is_need_set_content_offset_ = false;
     float first_offset_x_ = 0;

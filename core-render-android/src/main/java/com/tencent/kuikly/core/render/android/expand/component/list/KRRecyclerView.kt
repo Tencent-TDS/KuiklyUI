@@ -129,6 +129,7 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
      * 处理边缘回调的处理器
      */
     private var overScrollHandler: OverScrollHandler? = null
+    private var suppressRecyclerScrollStateEvents = false
 
     /**
      * 是否正在拖拽
@@ -496,10 +497,11 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
     private fun setBouncesEnable(propValue: Any): Boolean {
         bouncesEnable = (propValue as Int) == 1
         if (bouncesEnable) {
-            if (childCount > 0) {
+            if (overScrollHandler == null && childCount > 0) {
                 setupOverscrollHandler(contentView)
             }
         } else {
+            overScrollHandler?.dispose()
             overScrollHandler = null
         }
         return true
@@ -523,6 +525,7 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
             METHOD_CONTENT_INSET_WHEN_END_DRAG -> contentInsetWhenEndDrag(params)
             METHOD_CONTENT_INSET -> contentInset(params)
             METHOD_ABORT_CONTENT_OFFSET_ANIMATE -> {
+                overScrollHandler?.cancelBounceAnimator(resetState = true)
                 scrollAnimationManager.cancel()
                 stopScroll()
             }
@@ -616,6 +619,8 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
         nestedScrollVelocityTracker?.recycle()
         nestedScrollVelocityTracker = null
         nestedScrollLastMoveTime = 0L
+        overScrollHandler?.dispose(notifyOnCancel = false)
+        overScrollHandler = null
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -696,6 +701,17 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
             true
         } else {
             super.onTouchEvent(e)
+        }
+    }
+
+    internal fun resetRecyclerTouchStateQuietly(ev: MotionEvent) {
+        val cancelEvent = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+        suppressRecyclerScrollStateEvents = true
+        try {
+            super.onTouchEvent(cancelEvent)
+        } finally {
+            suppressRecyclerScrollStateEvents = false
+            cancelEvent.recycle()
         }
     }
 
@@ -789,6 +805,11 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
                     SCROLL_STATE_SETTLING -> nativeGestureViewHashCodeSet.remove(this.hashCode())
                 }
 
+                if (suppressRecyclerScrollStateEvents) {
+                    preScrollState = currentState
+                    return
+                }
+
                 if (overScrollHandler?.forceOverScroll == true) {
                     return
                 }
@@ -854,8 +875,8 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
 
     private fun fireScrollEvent() {
         val cv = contentView
-        val offsetX = (-cv.left.toFloat())
-        val offsetY = (-cv.top.toFloat()) - contentView.translationY
+        val offsetX = (-cv.left.toFloat()) - cv.translationX
+        val offsetY = (-cv.top.toFloat()) - cv.translationY
 
         if (contentOffsetX == offsetX && contentOffsetY == offsetY) {
             return
@@ -878,14 +899,14 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
 
         overScrollHandler?.also {
             if (it.overScrolling) {
-                paramsMap[OFFSET_X] = kuiklyRenderContext.toDpF(toOverScrollOffset(contentView, it.overScrollX, it.isInStart(), false))
-                paramsMap[OFFSET_Y] = kuiklyRenderContext.toDpF(toOverScrollOffset(contentView, it.overScrollY, it.isInStart(), true))
+                paramsMap[OFFSET_X] = kuiklyRenderContext.toDpF(toOverScrollOffset(contentView, it.overScrollX, false))
+                paramsMap[OFFSET_Y] = kuiklyRenderContext.toDpF(toOverScrollOffset(contentView, it.overScrollY, true))
             }
         }
         callback.invoke(paramsMap)
     }
 
-    private fun fireEndScrollEvent() {
+    internal fun fireEndScrollEvent() {
         scrollEndEventCallback?.invoke(getCommonScrollParams())
     }
 
@@ -942,8 +963,8 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
             return offsetMap
         }
         val cv = contentView
-        val offsetX = (-cv.left.toFloat())
-        val offsetY = (-cv.top.toFloat())
+        val offsetX = (-cv.left.toFloat()) - cv.translationX
+        val offsetY = (-cv.top.toFloat()) - cv.translationY
         offsetMap[OFFSET_X] = kuiklyRenderContext.toDpF(offsetX)
         offsetMap[OFFSET_Y] = kuiklyRenderContext.toDpF(offsetY)
         offsetMap[CONTENT_WIDTH] = kuiklyRenderContext.toDpF(cv.frameWidth.toFloat())
@@ -988,7 +1009,7 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
                 ) {
                     if (isContentViewAttached) {
                         nativeGestureViewHashCodeSet.add(this.hashCode())
-                        fireOverScrollBeginDragEvent(offsetX, offsetY, overScrollStart)
+                        fireOverScrollBeginDragEvent(offsetX, offsetY)
                     }
                 }
 
@@ -999,7 +1020,7 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
                     isDragging: Boolean
                 ) {
                     if (isContentViewAttached) { // setupAdapter调用后，RV不会立刻addView
-                        fireOverScrollEvent(offsetX, offsetY, overScrollStart, isDragging)
+                        fireOverScrollEvent(offsetX, offsetY, isDragging)
                     }
                 }
 
@@ -1017,8 +1038,7 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
                             offsetX,
                             offsetY,
                             velocityX,
-                            velocityY,
-                            overScrollStart
+                            velocityY
                         )
                     }
                 }
@@ -1029,28 +1049,21 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
     private fun toOverScrollOffset(
         contentView: View,
         offset: Float,
-        overScrollStart: Boolean,
         isVertical: Boolean
     ): Float {
-        return if (overScrollStart) {
-            -offset
+        return -offset + if (isVertical) {
+            -contentView.top
         } else {
-            (-offset + if (isVertical) {
-                -contentView.top
-            } else {
-                -contentView.left
-            })
+            -contentView.left
         }
     }
 
-    private fun fireOverScrollBeginDragEvent(offsetX: Float, offsetY: Float, overScrollStart: Boolean) {
+    private fun fireOverScrollBeginDragEvent(offsetX: Float, offsetY: Float) {
         contentOffsetX = toOverScrollOffset(contentView,
             offsetX,
-            overScrollStart,
             !directionRow)
         contentOffsetY = toOverScrollOffset(contentView,
             offsetY,
-            overScrollStart,
             !directionRow)
         needFireWillEndDragEvent = true
 
@@ -1066,13 +1079,12 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
     private fun fireOverScrollEvent(
         offsetX: Float,
         offsetY: Float,
-        overScrollStart: Boolean,
         isDragging: Boolean
     ) {
         this.isDragging = isDragging
         val cv = contentView
-        contentOffsetX = toOverScrollOffset(cv, offsetX, overScrollStart, false)
-        contentOffsetY = toOverScrollOffset(cv, offsetY, overScrollStart, true)
+        contentOffsetX = toOverScrollOffset(cv, offsetX, false)
+        contentOffsetY = toOverScrollOffset(cv, offsetY, true)
 
         dispatchOnScroll(contentOffsetX, contentOffsetY)
 
@@ -1087,16 +1099,14 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
         offsetX: Float,
         offsetY: Float,
         velocityX: Float,
-        velocityY: Float,
-        overScrollStart: Boolean
+        velocityY: Float
     ) {
+        this.isDragging = false
         contentOffsetX = toOverScrollOffset(contentView,
             offsetX,
-            overScrollStart,
             false)
         contentOffsetY = toOverScrollOffset(contentView,
             offsetY,
-            overScrollStart,
             true)
         if (needFireWillEndDragEvent) {
             fireWillDragEndEvent(velocityX.toInt(), velocityY.toInt())
@@ -1119,6 +1129,7 @@ class KRRecyclerView : RecyclerView, IKuiklyRenderViewExport, NestedScrollingChi
     }
 
     private fun setContentOffset(value: String?) {
+        overScrollHandler?.cancelBounceAnimator(resetState = true, resetTranslation = true)
         val rvLayoutManager = layoutManager
         if (rvLayoutManager == null || !isContentViewAttached) { // 还没设置contentView，所以layoutManager为null，等Layout完再apply
             pendingSetContentOffsetStr = value ?: KRCssConst.EMPTY_STRING

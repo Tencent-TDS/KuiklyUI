@@ -53,8 +53,10 @@ class KRImageView : public IKRRenderViewExport {
     bool SetDragEnable(const KRAnyValue &value);
     bool SetBlurRadius(const KRAnyValue &value);
     bool SetTintColor(const KRAnyValue &value);
+    bool ResetTintColor();
     bool SetColorFilter(const KRAnyValue &value);
     bool ResetColorFilter();
+    void ApplyTintOrColorFilter();
     bool SetCapInsets(const KRAnyValue &value);
     bool SetImageParams(const KRAnyValue &value);
     bool SetDotNineImage(const KRAnyValue &value);
@@ -88,6 +90,8 @@ class KRImageView : public IKRRenderViewExport {
  private:
     std::string image_src_;
     KRRenderValue image_src_value_;
+    std::string tint_color_;
+    std::vector<float> color_filter_matrix_;
     std::shared_ptr<KRImageLoadOption> image_option_ = nullptr;
     KRRenderCallback load_success_callback_ = nullptr;
     KRRenderCallback load_resolution_callback_ = nullptr;

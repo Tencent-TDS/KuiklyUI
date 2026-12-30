@@ -45,7 +45,7 @@ class FontModule : Module() {
         const val SCALE_FONT_SIZE_METHOD = "scaleFontSize"
 
         fun scaleFontSize(fontSize: Float, scaleFontSizeEnable: Boolean? = null): Float {
-            val pager = PagerManager.getCurrentPager()
+            val pager = PagerManager.getCurrentPagerOrNull() ?: return fontSize
             var enable = pager.scaleFontSizeEnable()
             if (scaleFontSizeEnable != null) {
                 enable = scaleFontSizeEnable

@@ -1,7 +1,7 @@
 /*
  * Tencent is pleased to support the open source community by making KuiklyUI
  * available.
- * Copyright (C) 2025 Tencent. All rights reserved.
+ * Copyright (C) 2026 Tencent. All rights reserved.
  * Licensed under the License of KuiklyUI;
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -110,6 +110,8 @@ FOUNDATION_EXTERN const NSInteger KRLiveStatusCodeNativeError;
 /**
  * 宿主系统能力实现。
  * - liveStatusPresent / liveStatusEnd 在主线程回调；
+ * - liveStatusPresent 传入的 snapshot 会额外携带 @"operation"（@"start" 或 @"update"），
+ *   宿主应据此上报 notifyFailedWithActivityId:operation:...，避免按 revision 推断。
  * - liveStatusCapability / liveStatusActiveIds 可能在子线程调用，实现需线程安全；
  * - 实现方不要持有 Kuikly 页面对象。
  */

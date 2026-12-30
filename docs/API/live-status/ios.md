@@ -147,7 +147,7 @@ Kuikly 框架本身及当前 Demo 宿主 `iOSApp.swift` **不再内置 `.onOpenU
 ## 五、注意事项
 
 1. **4KB 载荷上限**：`ContentState` 序列化为 UTF-8 JSON 后不得超过 `4096` 字节，超限会被框架直接拒绝（`CODE_PAYLOAD_TOO_LARGE`）。图片、长文本列表等大对象不要放入 `data`。
-2. **首个终态不可变**：活动进入 `COMPLETED`、`CANCELLED`、`FAILED`、`EXPIRED` 或 `DISMISSED` 任一终态后，框架会拒绝后续所有 `update`、`updatePatch`、`end` 调用；如需在终态卡片上显示「已完成」文案，请先 `updatePatch` 再 `end`。
+2. **首个终态不可变**：活动进入 `COMPLETED`、`CANCELLED`、`FAILED`、`EXPIRED` 或 `DISMISSED` 任一终态后，在本地终态历史保留窗口内（当前最多保留 **20 条**，优先保留 `DISMISSED`）框架会拒绝后续 `update`、`updatePatch`、`end` 及同 `activityId` 的 `start` 重建（如需在终态卡片上显示「已完成」文案，请先 `updatePatch` 再 `end`）。该窗口仅用于防止短期误重建/重入，业务与服务端在收到终态或 `DISMISSED` 事件后仍应主动停止下发。
 3. **退出账号与宿主注销**：调用 `endAll()` 时即使当前宿主处理器已注销，待清理编号也会被持久化保存并在处理器重新注入后的 `reconcile` 中补清；在系统确认结束之前，不要复用同一 `activityId` 调用 `start`。
 4. **SwiftUI 倒计时布局**：在 Live Activity 中直接对 `Text(timerInterval:)` 使用 `.fixedSize()` 可能导致宽度计算异常（卡片空白）。参考 `KuiklyLiveStatusWidget.swift` 中 `CountdownText` 的做法，用隐藏静态占位文本固定宽度并配合 `.overlay` 叠加真实倒计时。
 5. **APNs 证书与签名**：无 Push Entitlements 的本地模拟器工程无法使用 `enableRemoteUpdates = true`（`Activity.request` 会报错并回滚）；真机调试远程推送需主 App 与 Widget Extension 同时具备正确的签名、Team 与 Push 权限。

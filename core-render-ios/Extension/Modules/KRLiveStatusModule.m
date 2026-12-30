@@ -1,7 +1,7 @@
 /*
  * Tencent is pleased to support the open source community by making KuiklyUI
  * available.
- * Copyright (C) 2025 Tencent. All rights reserved.
+ * Copyright (C) 2026 Tencent. All rights reserved.
  * Licensed under the License of KuiklyUI;
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -737,7 +737,7 @@ static const NSUInteger kMaxTerminalRecords = 20;
     [self scheduleNextExpiryLocked];
     [_lock unlock];
 
-    [self presentSnapshot:snapshot];
+    [self presentSnapshot:snapshot operation:@"start"];
     [self broadcast:snapshot];
     return KRLiveStatusResult(kCodeOK, @"", [self capability]);
 }
@@ -862,7 +862,7 @@ static const NSUInteger kMaxTerminalRecords = 20;
                                       [self capability]);
         }
     } else {
-        [self presentSnapshot:[presentPayload copy]];
+        [self presentSnapshot:[presentPayload copy] operation:@"update"];
         [self broadcast:finalSnapshot];
     }
     return KRLiveStatusResult(kCodeOK, @"", [self capability]);
@@ -932,17 +932,22 @@ static const NSUInteger kMaxTerminalRecords = 20;
              result[kKeyCode], result[kKeyMessage]);
 }
 
-- (void)presentSnapshot:(NSDictionary *)snapshot {
+- (void)presentSnapshot:(NSDictionary *)snapshot operation:(NSString *)operation {
     id<KRLiveStatusProtocol> handler = self.handler;
     if (!handler) {
         return;
     }
-    NSDictionary *data = [snapshot[@"data"] isKindOfClass:[NSDictionary class]] ? snapshot[@"data"] : nil;
-    KRLS_LOG(@"[Store->Adapter] present id=%@ rev=%@ status=%@ dataKeys=[%@]",
-             snapshot[kKeyActivityId], snapshot[kKeyRevision], snapshot[kKeyStatus],
+    NSMutableDictionary *payload = [snapshot mutableCopy];
+    if (operation.length > 0) {
+        payload[@"operation"] = operation;
+    }
+    NSDictionary *finalPayload = [payload copy];
+    NSDictionary *data = [finalPayload[@"data"] isKindOfClass:[NSDictionary class]] ? finalPayload[@"data"] : nil;
+    KRLS_LOG(@"[Store->Adapter] present op=%@ id=%@ rev=%@ status=%@ dataKeys=[%@]",
+             operation ?: @"", finalPayload[kKeyActivityId], finalPayload[kKeyRevision], finalPayload[kKeyStatus],
              [data.allKeys componentsJoinedByString:@","] ?: @"");
     dispatch_async(dispatch_get_main_queue(), ^{
-        [handler liveStatusPresent:snapshot];
+        [handler liveStatusPresent:finalPayload];
     });
 }
 

@@ -1,7 +1,7 @@
 /*
  * Tencent is pleased to support the open source community by making KuiklyUI
  * available.
- * Copyright (C) 2025 Tencent. All rights reserved.
+ * Copyright (C) 2026 Tencent. All rights reserved.
  * Licensed under the License of KuiklyUI;
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -106,12 +106,13 @@ import ActivityKit
     func liveStatusPresent(_ snapshot: [AnyHashable: Any]) {
         guard let activityId = snapshot["activityId"] as? String else { return }
         let revision = (snapshot["revision"] as? NSNumber)?.int64Value ?? 0
+        let explicitOperation = (snapshot["operation"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         #if canImport(ActivityKit)
         guard #available(iOS 16.1, *) else {
             Self.log("[Adapter] skip present: iOS < 16.1")
             KRLiveStatusModule.notifyFailed(
                 withActivityId: activityId,
-                operation: revision > 1 ? "update" : "start",
+                operation: explicitOperation ?? (revision > 1 ? "update" : "start"),
                 code: KRLiveStatusCodeUnsupported,
                 message: "iOS < 16.1",
                 revision: revision
@@ -120,7 +121,7 @@ import ActivityKit
         }
         let state = Self.contentState(from: snapshot)
         if let byteCount = Self.encodedByteCount(of: state), byteCount > Int(KRLiveStatusMaxContentStateBytes) {
-            let operation = (Self.activity(for: activityId) != nil || state.revision > 1) ? "update" : "start"
+            let operation = explicitOperation ?? ((Self.activity(for: activityId) != nil || state.revision > 1) ? "update" : "start")
             let message = "ContentState exceeds \(KRLiveStatusMaxContentStateBytes) bytes (actual=\(byteCount))"
             Self.log("[Adapter] reject \(operation) id=\(activityId) rev=\(state.revision): \(message)")
             KRLiveStatusModule.notifyFailed(
@@ -154,7 +155,8 @@ import ActivityKit
             }
             return
         }
-        if state.revision > 1 {
+        let isUpdate = (explicitOperation == "update") || (explicitOperation == nil && state.revision > 1)
+        if isUpdate {
             Self.log("[Adapter] skip update id=\(activityId) rev=\(state.revision): no active system activity")
             setKnown(activityId, false)
             KRLiveStatusModule.notifyFailed(
@@ -210,7 +212,7 @@ import ActivityKit
         #else
         KRLiveStatusModule.notifyFailed(
             withActivityId: activityId,
-            operation: revision > 1 ? "update" : "start",
+            operation: explicitOperation ?? (revision > 1 ? "update" : "start"),
             code: KRLiveStatusCodeUnsupported,
             message: "ActivityKit unavailable",
             revision: revision

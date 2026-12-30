@@ -1,7 +1,7 @@
 /*
  * Tencent is pleased to support the open source community by making KuiklyUI
  * available.
- * Copyright (C) 2025 Tencent. All rights reserved.
+ * Copyright (C) 2026 Tencent. All rights reserved.
  * Licensed under the License of KuiklyUI;
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -240,7 +240,7 @@ class LiveStatusModule : Module() {
 
     private fun parseResult(json: JSONObject?): LiveStatusResult {
         return LiveStatusResult(
-            code = json?.optInt(KEY_CODE, CODE_OK) ?: CODE_OK,
+            code = json?.optInt(KEY_CODE, CODE_UNSUPPORTED) ?: CODE_UNSUPPORTED,
             message = json?.optString(KEY_MESSAGE, "") ?: "",
             capability = parseCapability(json)
         )

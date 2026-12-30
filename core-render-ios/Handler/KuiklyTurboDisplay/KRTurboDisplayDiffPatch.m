@@ -19,12 +19,11 @@
 #import "UIView+CSS.h"
 #import "KuiklyRenderThreadManager.h"
 #import "KRTurboDisplayConfig.h"
+#import <objc/runtime.h>
 
 #define SCROLL_VIEW @"KRScrollContentView"
 
 @implementation KRTurboDisplayDiffPatch
-
-static UIView *gBaseView = nil;
 
 #pragma mark - TB 首屏Diff
 + (void)diffPatchToRenderingWithRenderLayer:(id<KuiklyRenderLayerProtocol>)renderLayer
@@ -70,33 +69,39 @@ static UIView *gBaseView = nil;
     }
     
   
-    NSMutableArray *newNodeCallViewMethods = [NSMutableArray new];
-    for (int i = 0; i < newNode.callMethods.count; i++) {
-        if (newNode.callMethods[i].type == KRTurboDisplayNodeMethodTypeView) {
-            [newNodeCallViewMethods addObject:newNode.callMethods[i]];
-        }
-    }
-    NSMutableArray *oldNodecallViewMethods = [NSMutableArray new];
-    for (int i = 0; i < oldNode.callMethods.count; i++) {
-        if (oldNode.callMethods[i].type == KRTurboDisplayNodeMethodTypeView) {
-            [oldNodecallViewMethods addObject:oldNode.callMethods[i]];
-        }
-    }
-    
-    if (newNodeCallViewMethods.count != oldNodecallViewMethods.count) {
-        return NO;
-    }
-    for (int i = 0; i < newNodeCallViewMethods.count; i++) {
-        KRTurboDisplayNodeMethod *oldMethod = oldNodecallViewMethods[i];
-        KRTurboDisplayNodeMethod *newMethod = newNodeCallViewMethods[i];
-        if (![oldMethod.method isEqualToString:newMethod.method]) {
-            return NO;
-        }
-        if (![self isEqualPropValueWithOldValue:oldMethod.params newValue:newMethod.params]) {
-            if ([oldMethod.method isEqualToString:@"contentOffset"]) {
-                continue;
+    // 双指针原地跳过 Module 方法，避免每次校验都创建临时过滤数组
+    if (oldNode.hasCallMethods || newNode.hasCallMethods) {
+        NSArray<KRTurboDisplayNodeMethod *> *oldMethods = oldNode.callMethods;
+        NSArray<KRTurboDisplayNodeMethod *> *newMethods = newNode.callMethods;
+        NSUInteger oldIdx = 0;
+        NSUInteger newIdx = 0;
+        NSUInteger oldCount = oldMethods.count;
+        NSUInteger newCount = newMethods.count;
+        while (YES) {
+            while (oldIdx < oldCount && oldMethods[oldIdx].type != KRTurboDisplayNodeMethodTypeView) {
+                oldIdx++;
             }
-            return NO;
+            while (newIdx < newCount && newMethods[newIdx].type != KRTurboDisplayNodeMethodTypeView) {
+                newIdx++;
+            }
+            BOOL oldEnd = (oldIdx >= oldCount);
+            BOOL newEnd = (newIdx >= newCount);
+            if (oldEnd != newEnd) {
+                return NO;
+            }
+            if (oldEnd) {
+                break;
+            }
+            KRTurboDisplayNodeMethod *oldMethod = oldMethods[oldIdx++];
+            KRTurboDisplayNodeMethod *newMethod = newMethods[newIdx++];
+            if (![oldMethod.method isEqualToString:newMethod.method]) {
+                return NO;
+            }
+            if (![self isEqualPropValueWithOldValue:oldMethod.params newValue:newMethod.params]) {
+                if (![oldMethod.method isEqualToString:@"contentOffset"]) {
+                    return NO;
+                }
+            }
         }
     }
 
@@ -117,23 +122,50 @@ static UIView *gBaseView = nil;
         if (!newValue) return NO;
         return [oldValue isEqual:newValue];
     }
+    // deepCopy 会产生不同 Shadow 实例，需按内容比对避免 Diff-DOM 误判更新
+    if ([oldValue isKindOfClass:[KRTurboDisplayShadow class]] && [newValue isKindOfClass:[KRTurboDisplayShadow class]]) {
+        return [oldValue isEqual:newValue];
+    }
     return oldValue == newValue;
 }
 
-// 判断是否为基础属性
+// 判断是否为基础属性（通过一次性预建 BaseAttr 集合实现 O(1) 查找，避免高频字符串拼接与反射调用）
 + (BOOL)isBaseAttrKey:(NSString *)propKey {
-    if (!gBaseView) {
-        gBaseView = [UIView new];
+    if (!propKey.length) {
+        return NO;
     }
-    SEL selector = NSSelectorFromString( [NSString stringWithFormat:@"setCss_%@:", propKey]);
-    if ([gBaseView respondsToSelector:selector]) {
-        return YES;
-    }
-    return NO;
+    static NSSet<NSString *> *gBaseAttrKeySet = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSMutableSet<NSString *> *keys = [NSMutableSet new];
+        NSString *const prefix = @"setCss_";
+        const NSUInteger prefixLen = prefix.length;
+        Class cls = [UIView class];
+        while (cls) {
+            unsigned int methodCount = 0;
+            Method *methods = class_copyMethodList(cls, &methodCount);
+            if (methods) {
+                for (unsigned int i = 0; i < methodCount; i++) {
+                    const char *selName = sel_getName(method_getName(methods[i]));
+                    if (!selName) {
+                        continue;
+                    }
+                    NSString *name = [NSString stringWithUTF8String:selName];
+                    if ([name hasPrefix:prefix] && [name hasSuffix:@":"] && name.length > prefixLen + 1) {
+                        [keys addObject:[name substringWithRange:NSMakeRange(prefixLen, name.length - prefixLen - 1)]];
+                    }
+                }
+                free(methods);
+            }
+            cls = class_getSuperclass(cls);
+        }
+        gBaseAttrKeySet = [keys copy];
+    });
+    return [gBaseAttrKeySet containsObject:propKey];
 }
 
 // 生成渲染视图
-+ (void)createRenderViewWithNode:(KRTurboDisplayNode *)node renderLayer:(id<KuiklyRenderLayerProtocol>)renderLayer diffPolicy:(KRFirstScreenDiffPolicy)diffPolicy {
++ (void)createRenderViewWithNode:(KRTurboDisplayNode *)node renderLayer:(id<KuiklyRenderLayerProtocol>)renderLayer diffPolicy:(KRFirstScreenDiffPolicy)diffPolicy cacheRootNode:(nullable KRTurboDisplayNode *)cacheRootNode {
     if (!node) {
         return ;
     }
@@ -148,11 +180,11 @@ static UIView *gBaseView = nil;
         [renderLayer createRenderViewWithTag:node.tag viewName:node.viewName];
     }
     // 递归给子孩子创建渲染
-    [self updateRenderViewWithCurNode:nil newNode:node renderLayer:renderLayer hasParent:NO diffPolicy:diffPolicy];
+    [self updateRenderViewWithCurNode:nil newNode:node renderLayer:renderLayer hasParent:NO diffPolicy:diffPolicy cacheRootNode:cacheRootNode];
     // 递归给子孩子创建渲染
     if (node.hasChild) {
         for (KRTurboDisplayNode *subNode in node.children) {
-            [self createRenderViewWithNode:subNode renderLayer:renderLayer diffPolicy:diffPolicy];
+            [self createRenderViewWithNode:subNode renderLayer:renderLayer diffPolicy:diffPolicy cacheRootNode:cacheRootNode];
         }
     }
 }
@@ -227,34 +259,87 @@ static UIView *gBaseView = nil;
 + (BOOL)onlyUpdateWithTargetNodeTree:(KRTurboDisplayNode *)targetNodeTree
                         fromNodeTree:(KRTurboDisplayNode *)fromNodeTree
                               config:(nonnull KRTurboDisplayConfig *)config {
+    NSMutableSet<NSNumber *> *allTags = [NSMutableSet new];
+    if (fromNodeTree) {
+        NSMutableArray<KRTurboDisplayNode *> *queue = [NSMutableArray arrayWithObject:fromNodeTree];
+        for (NSUInteger i = 0; i < queue.count; i++) {
+            KRTurboDisplayNode *node = queue[i];
+            if (node.tag) {
+                [allTags addObject:node.tag];
+            }
+            if (node.hasChild) {
+                [queue addObjectsFromArray:node.children];
+            }
+        }
+    }
+    return [self onlyUpdateWithTargetNodeTree:targetNodeTree
+                                 fromNodeTree:fromNodeTree
+                                       config:config
+                                    dirtyTags:allTags
+                          structuralDirtyTags:allTags
+                            dirtyAncestorTags:allTags];
+}
+
++ (BOOL)onlyUpdateWithTargetNodeTree:(KRTurboDisplayNode *)targetNodeTree
+                        fromNodeTree:(KRTurboDisplayNode *)fromNodeTree
+                              config:(nonnull KRTurboDisplayConfig *)config
+                           dirtyTags:(NSSet<NSNumber *> *)dirtyTags
+                 structuralDirtyTags:(NSSet<NSNumber *> *)structuralDirtyTags
+                   dirtyAncestorTags:(NSSet<NSNumber *> *)dirtyAncestorTags {
     // 当前节点不支持「Attr以及结构」的变化，直接返回
     if (!fromNodeTree.nodePersistentChangedEnable) {
         return NO;
     }
-    
+
+    NSNumber *tag = fromNodeTree.tag;
+    BOOL isSelfDirty = tag ? [dirtyTags containsObject:tag] : NO;
+    BOOL hasDirtyDescendant = tag ? [dirtyAncestorTags containsObject:tag] : NO;
+    // 剪枝：自身未脏且无脏后代的子树与快照完全一致，直接跳过
+    if (!isSelfDirty && !hasDirtyDescendant) {
+        return NO;
+    }
+
     BOOL hasUpdate = NO;
     // 业务开启是否捕捉 首屏的DOM结构变化
     BOOL isStructureAwareEnabled = [config isStructureAwareDiffDOMEnabled];
-    
-    // 默认条件：targetNodeTree 和 fromNodeTree 都不会为nil
-    if ([self canReuseNode:targetNodeTree newNode:fromNodeTree fromUpdateNode:YES]) {
-        // 更新「快照树」当前节点的属性
-        if ([self updateNodeWithTargetNode:targetNodeTree fromNode:fromNodeTree]) {
-            hasUpdate = YES;
+    BOOL isStructDirty = tag ? [structuralDirtyTags containsObject:tag] : NO;
+
+    // 仅当节点自身变脏时，才校验复用并同步自身属性
+    if (isSelfDirty) {
+        if ([self canReuseNode:targetNodeTree newNode:fromNodeTree fromUpdateNode:YES]) {
+            if ([self updateNodeWithTargetNode:targetNodeTree fromNode:fromNodeTree]) {
+                hasUpdate = YES;
+            }
+        } else {
+            if (isStructureAwareEnabled) {
+                // 新增：结构不同，全量替换「快照树」此位置节点的内容
+                [self structReplaceNodeContentWithTargetNode:targetNodeTree fromNode:fromNodeTree];
+                return YES;
+            }
+            // 旧模式：不可复用则不更新（保持原有行为）
+            return NO;
         }
-        
-        BOOL targetNodeHasChild = targetNodeTree.hasChild;
-        BOOL fromNodeHasChild = fromNodeTree.hasChild;
-        
+    }
+
+    // 既无子节点结构变更也无脏后代，无需继续下钻子树
+    if (!isStructDirty && !hasDirtyDescendant) {
+        return hasUpdate;
+    }
+
+    BOOL targetNodeHasChild = targetNodeTree.hasChild;
+    BOOL fromNodeHasChild = fromNodeTree.hasChild;
+
+    // 父节点发生结构变更（增删子节点/重排/scrollIndex），按结构模式更新 children
+    if (isStructDirty) {
         if (targetNodeHasChild && fromNodeHasChild) {
             if (isStructureAwareEnabled) {
                 // 新增：更新「快照树」当前节点的children（支持结构变化），目的在于确保 「快照树」从根节点开始每层都和「真实树」结构一致，节点的tag也全部一致 => 直接扭正「快照树」的异常节点
-                if ([self structUpdateChildrenWithTargetNode:targetNodeTree fromNode:fromNodeTree config:config]) {
+                if ([self structUpdateChildrenWithTargetNode:targetNodeTree fromNode:fromNodeTree config:config dirtyTags:dirtyTags structuralDirtyTags:structuralDirtyTags dirtyAncestorTags:dirtyAncestorTags]) {
                     hasUpdate = YES;
                 }
             } else {
                 // 仅递归更新已有的子节点属性，不处理结构变化，使用的原始逻辑
-                if ([self legacyUpdateChildrenWithTargetNode:targetNodeTree fromNode:fromNodeTree config:config]) {
+                if ([self legacyUpdateChildrenWithTargetNode:targetNodeTree fromNode:fromNodeTree config:config dirtyTags:dirtyTags structuralDirtyTags:structuralDirtyTags dirtyAncestorTags:dirtyAncestorTags]) {
                     hasUpdate = YES;
                 }
             }
@@ -275,13 +360,41 @@ static UIView *gBaseView = nil;
                 hasUpdate = YES;
             }
         }
-    } else {
-        if (isStructureAwareEnabled) {
-            // 新增：结构不同，全量替换「快照树」此位置节点的内容
-            [self structReplaceNodeContentWithTargetNode:targetNodeTree fromNode:fromNodeTree];
-            hasUpdate = YES;
+    // 仅后代有脏节点时，跳过无关兄弟节点并直接按 tag 匹配下钻脏分支
+    } else if (hasDirtyDescendant && targetNodeHasChild && fromNodeHasChild) {
+        if (!isStructureAwareEnabled && [targetNodeTree.viewName isEqualToString:SCROLL_VIEW]) {
+            if ([self legacyUpdateChildrenWithTargetNode:targetNodeTree fromNode:fromNodeTree config:config dirtyTags:dirtyTags structuralDirtyTags:structuralDirtyTags dirtyAncestorTags:dirtyAncestorTags]) {
+                hasUpdate = YES;
+            }
+        } else {
+            NSArray<KRTurboDisplayNode *> *targetChildren = targetNodeTree.children;
+            NSArray<KRTurboDisplayNode *> *fromChildren = fromNodeTree.children;
+            NSUInteger targetCount = targetChildren.count;
+            NSMutableDictionary<NSNumber *, KRTurboDisplayNode *> *targetMap = nil;
+            for (NSUInteger i = 0; i < fromChildren.count; i++) {
+                KRTurboDisplayNode *fromChild = fromChildren[i];
+                NSNumber *childTag = fromChild.tag;
+                if (!childTag || (![dirtyTags containsObject:childTag] && ![dirtyAncestorTags containsObject:childTag])) {
+                    continue;
+                }
+                // 优先同下标 O(1) 命中目标子节点，失配时再懒建 tag 索引兜底
+                KRTurboDisplayNode *targetChild = nil;
+                if (i < targetCount && [targetChildren[i].tag isEqual:childTag]) {
+                    targetChild = targetChildren[i];
+                } else {
+                    if (!targetMap) {
+                        targetMap = [NSMutableDictionary dictionaryWithCapacity:targetCount];
+                        for (KRTurboDisplayNode *tc in targetChildren) {
+                            if (tc.tag) targetMap[tc.tag] = tc;
+                        }
+                    }
+                    targetChild = targetMap[childTag];
+                }
+                if (targetChild && [self onlyUpdateWithTargetNodeTree:targetChild fromNodeTree:fromChild config:config dirtyTags:dirtyTags structuralDirtyTags:structuralDirtyTags dirtyAncestorTags:dirtyAncestorTags]) {
+                    hasUpdate = YES;
+                }
+            }
         }
-        // 旧模式：不可复用则不更新（保持原有行为）
     }
     return hasUpdate;
 }
@@ -291,7 +404,10 @@ static UIView *gBaseView = nil;
  */
 + (BOOL)legacyUpdateChildrenWithTargetNode:(KRTurboDisplayNode *)targetNode
                                   fromNode:(KRTurboDisplayNode *)fromNode
-                                    config:(nonnull KRTurboDisplayConfig *)config {
+                                    config:(nonnull KRTurboDisplayConfig *)config
+                                 dirtyTags:(NSSet<NSNumber *> *)dirtyTags
+                       structuralDirtyTags:(NSSet<NSNumber *> *)structuralDirtyTags
+                         dirtyAncestorTags:(NSSet<NSNumber *> *)dirtyAncestorTags {
     BOOL hasUpdate = NO;
     
     NSArray *targetChildren = targetNode.children;
@@ -316,7 +432,10 @@ static UIView *gBaseView = nil;
     for (int i = 0; i < targetChildren.count; i++) {
         KRTurboDisplayNode *targetChild = targetChildren[i];
         KRTurboDisplayNode *fromChild = [self nextNodeForUpdateWithChildern:fromChildren fromIndex:&fromIndex targetNode:targetChild];
-        if (fromChild && [self onlyUpdateWithTargetNodeTree:targetChild fromNodeTree:fromChild config:config]) {
+        // 保持 fromIndex 同步推进的同时，仅对命中脏分支的子节点递归更新
+        if (fromChild && fromChild.tag &&
+            ([dirtyTags containsObject:fromChild.tag] || [dirtyAncestorTags containsObject:fromChild.tag]) &&
+            [self onlyUpdateWithTargetNodeTree:targetChild fromNodeTree:fromChild config:config dirtyTags:dirtyTags structuralDirtyTags:structuralDirtyTags dirtyAncestorTags:dirtyAncestorTags]) {
             hasUpdate = YES;
         }
         fromIndex++;
@@ -385,7 +504,10 @@ static UIView *gBaseView = nil;
  */
 + (BOOL)structUpdateChildrenWithTargetNode:(KRTurboDisplayNode *)targetNode
                                   fromNode:(KRTurboDisplayNode *)fromNode
-                                    config:(nonnull KRTurboDisplayConfig *)config {
+                                    config:(nonnull KRTurboDisplayConfig *)config
+                                 dirtyTags:(NSSet<NSNumber *> *)dirtyTags
+                       structuralDirtyTags:(NSSet<NSNumber *> *)structuralDirtyTags
+                         dirtyAncestorTags:(NSSet<NSNumber *> *)dirtyAncestorTags {
     BOOL hasUpdate = NO;
     
     NSMutableArray *targetChildren = targetNode.children;   // 快照树当前节点的子节点数组
@@ -416,8 +538,9 @@ static UIView *gBaseView = nil;
         
         KRTurboDisplayNode *existingTargetChild = targetChildrenMap[fromChild.tag];
         if (existingTargetChild) {
-            // 情况1：有新有旧 - 递归更新匹配的节点
-            if ([self onlyUpdateWithTargetNodeTree:existingTargetChild fromNodeTree:fromChild config:config]) {
+            // 情况1：有新有旧 - 仅当子节点自身或后代为脏时才递归更新
+            if (([dirtyTags containsObject:fromChild.tag] || [dirtyAncestorTags containsObject:fromChild.tag]) &&
+                [self onlyUpdateWithTargetNodeTree:existingTargetChild fromNodeTree:fromChild config:config dirtyTags:dirtyTags structuralDirtyTags:structuralDirtyTags dirtyAncestorTags:dirtyAncestorTags]) {
                 hasUpdate = YES;
             }
             [newTargetChildren addObject:existingTargetChild];  // 按照位置依次的加入
@@ -485,11 +608,13 @@ static UIView *gBaseView = nil;
                                        oldNodeTree:(KRTurboDisplayNode *)oldNodeTree
                                        newNodeTree:(KRTurboDisplayNode *)newNodeTree
                                         completion:(dispatch_block_t)completion {
-    // 第二次diff-view - 阶段1：当前帧执行事件回放（不执行 Tag 置换、不执行属性更新）
-    [self diffPatchToRenderingWithRenderLayer:renderLayer
-                                  oldNodeTree:oldNodeTree
-                                  newNodeTree:newNodeTree
-                                   diffPolicy:KRRealFirstScreenDiffEventReplay];
+    // 第二次diff-view - 阶段1：仅当懒渲染期间捕获过待回放事件时执行，无事件直接跳过整树遍历
+    if (oldNodeTree.hasPendingLazyEvents) {
+        [self diffPatchToRenderingWithRenderLayer:renderLayer
+                                      oldNodeTree:oldNodeTree
+                                      newNodeTree:newNodeTree
+                                       diffPolicy:KRRealFirstScreenDiffEventReplay];
+    }
     
     // 第二次diff-view - 阶段2：在 Kuikly 线程队列末尾添加任务，等待跨端侧渲染指令全部到达后执行延迟渲染
     [KuiklyRenderThreadManager performOnContextQueueWithBlock:^{
@@ -513,11 +638,12 @@ static UIView *gBaseView = nil;
                                 oldNodeTree:(KRTurboDisplayNode *)oldNodeTree
                                 newNodeTree:(KRTurboDisplayNode *)newNodeTree
                                  diffPolicy:(KRFirstScreenDiffPolicy)diffPolicy {
+    KRTurboDisplayNode *cacheRootNode = (diffPolicy == KRCacheFirstScreenDiff && !oldNodeTree) ? newNodeTree : nil;
     // 逐层比较，属性和事件key不一样，就删除该节点，如果仅属性值变化就update该属性
     // 能否复用
     if ([self canReuseNode:oldNodeTree newNode:newNodeTree fromUpdateNode:NO]) {
         // 更新渲染视图
-        [self updateRenderViewWithCurNode:oldNodeTree newNode:newNodeTree renderLayer:renderLayer hasParent:YES diffPolicy:diffPolicy];
+        [self updateRenderViewWithCurNode:oldNodeTree newNode:newNodeTree renderLayer:renderLayer hasParent:YES diffPolicy:diffPolicy cacheRootNode:cacheRootNode];
         
         NSArray *aChilden = oldNodeTree.children;
         NSArray *bChilden = newNodeTree.children;
@@ -540,7 +666,7 @@ static UIView *gBaseView = nil;
         // 删除渲染视图
         [self removeRenderViewWithNode:oldNodeTree renderLayer:renderLayer];
         // 新建渲染视图
-        [self createRenderViewWithNode:newNodeTree renderLayer:renderLayer diffPolicy:diffPolicy];
+        [self createRenderViewWithNode:newNodeTree renderLayer:renderLayer diffPolicy:diffPolicy cacheRootNode:cacheRootNode];
     }
 }
 
@@ -549,7 +675,8 @@ static UIView *gBaseView = nil;
                             newNode:(KRTurboDisplayNode *)newNode
                         renderLayer:(id<KuiklyRenderLayerProtocol>)renderLayer
                           hasParent:(BOOL)hasParent
-                    diffPolicy:(KRFirstScreenDiffPolicy)diffPolicy {
+                         diffPolicy:(KRFirstScreenDiffPolicy)diffPolicy
+                      cacheRootNode:(nullable KRTurboDisplayNode *)cacheRootNode {
     
     // 事件回放不执行tag置换
     if (diffPolicy != KRRealFirstScreenDiffEventReplay) {
@@ -575,7 +702,7 @@ static UIView *gBaseView = nil;
 //                        [curProp performLazyEventToCallback:newProp.propValue];     // 旧逻辑，所有事件全部全量回放
                     } else {
                         // 构建临时 callback（用于延迟回放）
-                        [newProp lazyEventIfNeed];
+                        [newProp lazyEventIfNeedWithRootNode:cacheRootNode];
                     }
                     [renderLayer setPropWithTag:newNode.tag propKey:newProp.propKey propValue:newProp.propValue];
                     break;
@@ -628,34 +755,40 @@ static UIView *gBaseView = nil;
         return;
     }
     
-    // 同步View方法调用
-    NSMutableArray *newNodeCallViewMethods = [NSMutableArray new];
-    for (int i = 0; i < newNode.callMethods.count; i++) {
-        if (newNode.callMethods[i].type == KRTurboDisplayNodeMethodTypeView) {
-            [newNodeCallViewMethods addObject:newNode.callMethods[i]];
+    // 同步View方法调用（双指针原地匹配共同前缀，消除临时数组分配）
+    if (newNode.hasCallMethods) {
+        NSArray<KRTurboDisplayNodeMethod *> *newMethods = newNode.callMethods;
+        NSArray<KRTurboDisplayNodeMethod *> *curMethods = curNode.hasCallMethods ? curNode.callMethods : nil;
+        NSUInteger curIdx = 0;
+        NSUInteger newIdx = 0;
+        NSUInteger curCount = curMethods.count;
+        NSUInteger newCount = newMethods.count;
+        while (newIdx < newCount) {
+            if (newMethods[newIdx].type != KRTurboDisplayNodeMethodTypeView) {
+                newIdx++;
+                continue;
+            }
+            while (curIdx < curCount && curMethods[curIdx].type != KRTurboDisplayNodeMethodTypeView) {
+                curIdx++;
+            }
+            if (curIdx >= curCount) {
+                break;
+            }
+            KRTurboDisplayNodeMethod *curMethod = curMethods[curIdx];
+            KRTurboDisplayNodeMethod *newMethod = newMethods[newIdx];
+            if (![curMethod.method isEqualToString:newMethod.method]
+                || ![self isEqualPropValueWithOldValue:curMethod.params newValue:newMethod.params]) {
+                break;
+            }
+            curIdx++;
+            newIdx++;
         }
-    }
-    NSMutableArray *curNodecallViewMethods = [NSMutableArray new];
-    for (int i = 0; i < curNode.callMethods.count; i++) {
-        if (curNode.callMethods[i].type == KRTurboDisplayNodeMethodTypeView) {
-            [curNodecallViewMethods addObject:curNode.callMethods[i]];
+        for (; newIdx < newCount; newIdx++) {
+            KRTurboDisplayNodeMethod *method = newMethods[newIdx];
+            if (method.type == KRTurboDisplayNodeMethodTypeView) {
+                [renderLayer callViewMethodWithTag:newNode.tag method:method.method params:method.params callback:method.callback];
+            }
         }
-    }
-    int fromIndex = 0;
-    for (fromIndex = 0; fromIndex < newNodeCallViewMethods.count; fromIndex++) {
-        KRTurboDisplayNodeMethod *method = newNodeCallViewMethods[fromIndex];
-        KRTurboDisplayNodeMethod *curNodeMethod = curNodecallViewMethods.count > fromIndex ? curNodecallViewMethods[fromIndex] : nil;
-        if (!curNodeMethod) {
-            break;
-        }
-        if (![curNodeMethod.method isEqualToString:method.method]
-            || ![self isEqualPropValueWithOldValue:curNodeMethod.params newValue:method.params]) {
-            break;
-        }
-    }
-    for (; fromIndex < newNodeCallViewMethods.count; fromIndex++) {
-        KRTurboDisplayNodeMethod *method = newNodeCallViewMethods[fromIndex];
-        [renderLayer callViewMethodWithTag:newNode.tag method:method.method params:method.params callback:method.callback];
     }
 }
 

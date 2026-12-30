@@ -28,6 +28,7 @@ typedef enum : NSUInteger {
 
 
 @interface KRTurboDisplayDiffPatch : NSObject
+
 /** TB 首屏 Diff（Diff-View） */
 + (void)diffPatchToRenderingWithRenderLayer:(id<KuiklyRenderLayerProtocol>)renderLayer
                                 oldNodeTree:(KRTurboDisplayNode * _Nullable)oldNodeTree
@@ -44,10 +45,18 @@ typedef enum : NSUInteger {
                                 newNodeTree:(KRTurboDisplayNode *)newNodeTree
                                  diffPolicy:(KRFirstScreenDiffPolicy)diffPolicy;
 
-/** Diff-DOM（新增 config 参数） */
+/** 全量 Diff-DOM（兼容旧调用方与手动刷新兜底） */
 + (BOOL)onlyUpdateWithTargetNodeTree:(KRTurboDisplayNode *)targetNodeTree
                         fromNodeTree:(KRTurboDisplayNode *)fromNodeTree
                               config:(KRTurboDisplayConfig *)config;
+
+/** Diff-DOM（基于脏节点集合增量更新快照树） */
++ (BOOL)onlyUpdateWithTargetNodeTree:(KRTurboDisplayNode *)targetNodeTree
+                        fromNodeTree:(KRTurboDisplayNode *)fromNodeTree
+                              config:(KRTurboDisplayConfig *)config
+                           dirtyTags:(NSSet<NSNumber *> *)dirtyTags
+                 structuralDirtyTags:(NSSet<NSNumber *> *)structuralDirtyTags
+                   dirtyAncestorTags:(NSSet<NSNumber *> *)dirtyAncestorTags;
 
 @end
 

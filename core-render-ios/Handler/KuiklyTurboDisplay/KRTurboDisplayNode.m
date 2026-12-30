@@ -252,4 +252,8 @@
     return _children.count > 0;
 }
 
+- (BOOL)hasCallMethods {
+    return _callMethods.count > 0;
+}
+
 @end

@@ -14,6 +14,7 @@
  */
 
 #import "KRTurboDisplayProp.h"
+#import "KRTurboDisplayNode.h"
 #import "KRComponentDefine.h"
 #import "KRTurboDisplayShadow.h"
 
@@ -37,12 +38,18 @@
 
 
 - (void)lazyEventIfNeed {
+    [self lazyEventIfNeedWithRootNode:nil];
+}
+
+- (void)lazyEventIfNeedWithRootNode:(nullable KRTurboDisplayNode *)rootNode {
     if (_propValue) {
         return ;
     }
     KR_WEAK_SELF;
+    __weak KRTurboDisplayNode *weakRoot = rootNode;
     _propValue = ^( id result ) {
         [weakSelf.lazyEventCallbackResults addObject:result ?: @{}]; // 必须回调一次，添加记录一次
+        weakRoot.hasPendingLazyEvents = YES; // 标记该缓存树捕获过待回放事件，供延迟 diff 阶段 1 判定是否跳过
     };
 }
 

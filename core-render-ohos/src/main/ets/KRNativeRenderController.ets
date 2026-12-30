@@ -528,6 +528,17 @@ export class KRNativeRenderController {
     }
   }
 
+  private computeSafeAreaInsetsString(): string {
+    if (this.safeAreaRect == null || this.viewRect == null) {
+      return '0 0 0 0';
+    }
+    const left = Math.max(0, this.safeAreaRect.x - this.viewRect.x);
+    const right = Math.max(0, (this.viewRect.x + this.viewRect.width) - (this.safeAreaRect.x + this.safeAreaRect.width));
+    const top = Math.max(0, this.safeAreaRect.y - this.viewRect.y);
+    const bottom = Math.max(0, (this.viewRect.y + this.viewRect.height) - (this.safeAreaRect.y + this.safeAreaRect.height));
+    return `${top} ${left} ${bottom} ${right}`;
+  }
+
   private encodeSafeAreaInsetsString() {
     if (this.safeAreaRect == null || this.viewRect == null) {
       return '0 0 0 0';
@@ -537,11 +548,7 @@ export class KRNativeRenderController {
     if (!this.viewSyncedByWindow) {
       return this.lastTrustedInsets ?? '0 0 0 0';
     }
-    const left = Math.max(0, this.safeAreaRect.x - this.viewRect.x);
-    const right = Math.max(0, (this.viewRect.x + this.viewRect.width) - (this.safeAreaRect.x + this.safeAreaRect.width));
-    const top = Math.max(0, this.safeAreaRect.y - this.viewRect.y);
-    const bottom = Math.max(0, (this.viewRect.y + this.viewRect.height) - (this.safeAreaRect.y + this.safeAreaRect.height));
-    const result = `${top} ${left} ${bottom} ${right}`;
+    const result = this.computeSafeAreaInsetsString();
     this.lastTrustedInsets = result;
     return result;
   }
@@ -608,14 +615,16 @@ export class KRNativeRenderController {
   }
 
   onAreaChange(newValue: Area) {
+    const newX = newValue.globalPosition.x as number;
+    const newY = newValue.globalPosition.y as number;
     const newWidth = newValue.width as number;
     const newHeight = newValue.height as number;
     const sizeChanged = this.isViewSizeChanged(newWidth, newHeight);
+    const posChanged = this.viewRect == null ||
+      Math.abs(this.viewRect.x - newX) >= 0.1 ||
+      Math.abs(this.viewRect.y - newY) >= 0.1;
     // 始终更新 viewRect（包括 globalPosition），确保位置信息准确
-    this.viewRect = new KRRect(newValue.globalPosition.x as number,
-      newValue.globalPosition.y as number,
-      newWidth,
-      newHeight);
+    this.viewRect = new KRRect(newX, newY, newWidth, newHeight);
     // 窗口变化后的首个布局回调：viewRect 已由本回调写入最新值，可确认同步。
     // 纯位置滚动（无 windowSizeChange）且尺寸未变时不开门，保留判据A 对「旧朝向尺寸」的保护；
     // 但窗口确实变过、只是重测量低于 0.1dp 阈值（非全屏/固定尺寸视图形态）时必须开门——
@@ -627,13 +636,25 @@ export class KRNativeRenderController {
     }
     if (this.didInit) {
       if (this.sizeChangeHandledByOnSizeChange) {
-        // 已在 onSizeChange 中提前处理过，消费标志位，跳过重复执行
+        // 已在 onSizeChange 中提前处理过，消费标志位；
+        // 但若 globalPosition 同步发生变化（如动态插入/移除原生标题栏），onSizeChange 用的是旧 x/y，
+        // 仍需补发一次，确保 Kotlin 拿到基于新位置算出的 safeAreaInsets。
         this.sizeChangeHandledByOnSizeChange = false;
+        if (posChanged) {
+          this.notifySizeChange();
+        }
       } else if (sizeChanged || windowChangeConfirmed) {
         // 尺寸未变但窗口确认同步时同样补发一次，把新 insets 送达 Kotlin；
         // 事件级判等会消除与 onSizeChange 提前路径的重复下发
         this.doOnAreaChange(newValue);
         this.notifySizeChange();
+      } else if (posChanged && this.viewSyncedByWindow) {
+        // 纯位置变化且非旋转过渡期间（判据A门已开）：仅当换算后的 insets 真正变化时才补发，
+        // 避免列表滚动时高频无效下发，同时覆盖「宽高不变仅平移」跨越避让区的场景。
+        const newInsets = this.computeSafeAreaInsetsString();
+        if (newInsets !== this.lastNotifiedInsets) {
+          this.notifySizeChange();
+        }
       }
     } else {
       this.doOnAttach();

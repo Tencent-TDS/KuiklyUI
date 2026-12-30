@@ -104,6 +104,12 @@ open class KRView(context: Context) : FrameLayout(context), IKuiklyRenderViewExp
     private var superTouch: Boolean = false
     private var superTouchCanceled: Boolean = false
 
+    /**
+     * 是否禁止容器内的原生列表处理触摸事件，仅superTouch容器生效（与iOS、鸿蒙一致），避免业务在普通View上误设后锁住列表
+     */
+    internal var preventTouch: Boolean = false
+        get() = field && superTouch
+
     private fun syncComposeRootTag() {
         krRootView()?.setTag(COMPOSE_ROOT_TAG_ID, superTouch)
     }
@@ -177,6 +183,12 @@ open class KRView(context: Context) : FrameLayout(context), IKuiklyRenderViewExp
         touchListenerProxy = null
         currentActionState = -1
         return when (propKey) {
+            SUPER_TOUCH -> {
+                // 根节点的Compose标记由页面内所有superTouch容器共用，单个容器被回收时不能清除
+                superTouch = false
+                superTouchCanceled = false
+                true
+            }
             EVENT_TOUCH_DOWN -> {
                 touchDownCallback = null
                 true

@@ -48,6 +48,7 @@ import com.tencent.kuikly.core.render.android.css.animation.KRCSSTransform
 import com.tencent.kuikly.core.render.android.css.decoration.KRViewDecoration
 import com.tencent.kuikly.core.render.android.css.gesture.KRCSSGestureDetector
 import com.tencent.kuikly.core.render.android.css.gesture.KRCSSGestureListener
+import com.tencent.kuikly.core.render.android.expand.component.KRView
 import com.tencent.kuikly.core.render.android.export.KuiklyRenderCallback
 import org.json.JSONObject
 
@@ -293,6 +294,10 @@ fun View.resetCommonProp(propKey: String): Boolean {
             opacity = 1f
             return true
         }
+        KRCssConst.PREVENT_TOUCH -> {
+            setPreventTouch(false)
+            return true
+        }
         KRCssConst.VISIBILITY -> {
             visibility = View.VISIBLE
             return true
@@ -404,7 +409,21 @@ private var View.opacity: Float
         alpha = value
     }
 
-internal var touchConsumeByKuikly = false
+/**
+ * 当前View所在的触摸容器是否已由Kuikly消费手势。
+ * 只沿祖先链查找，避免某个容器（如滑动中被移除的Dialog）未复位的状态影响其他容器内的列表。
+ */
+internal val View.touchConsumeByKuikly: Boolean
+    get() {
+        var ancestor = parent
+        while (ancestor != null) {
+            if (ancestor is KRView && ancestor.preventTouch) {
+                return true
+            }
+            ancestor = ancestor.parent
+        }
+        return false
+    }
 internal val touchConsumeByNative
     get() = nativeGestureViewHashCodeSet.isNotEmpty()
 internal var touchDownConsumeOnce = false
@@ -415,10 +434,10 @@ internal var touchDownConsumeOnce = false
 internal var nativeGestureViewHashCodeSet = mutableSetOf<Int>()
 
 /**
- * 阻止父亲View处理Touch事件
+ * 阻止容器内的原生列表处理Touch事件，状态保存在容器自身，仅对superTouch模式的[KRView]生效
  */
 fun View.setPreventTouch(value: Boolean) {
-    touchConsumeByKuikly = value
+    (this as? KRView)?.preventTouch = value
 }
 
 fun View.setTouchDownConsumeOnce(value: Boolean) {

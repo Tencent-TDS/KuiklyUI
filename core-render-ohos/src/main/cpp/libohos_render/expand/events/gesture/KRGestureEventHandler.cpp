@@ -103,6 +103,42 @@ KRLongPressGestureEventHandler::KRLongPressGestureEventHandler(ArkUI_NodeHandle 
                                                                KRGestureEventCallback gesture_callback)
     : KRGestureEventHandler(node_handle, gesture_group, gesture_callback) {}
 
+KRLongPressGestureEventHandler::~KRLongPressGestureEventHandler() {
+    auto gesture_api = kuikly::util::GetGestureApi();
+    // 先把子树根节点从父组摘除，避免析构期间手势系统仍引用到即将释放的子识别器。
+    if (gesture_group_ != nullptr && gesture_recognizer_ != nullptr) {
+        gesture_api->removeChildGesture(gesture_group_, gesture_recognizer_);
+    }
+    if (gesture_recognizer_ != nullptr) {
+        if (long_press_gesture_ != nullptr) {
+            gesture_api->removeChildGesture(gesture_recognizer_, long_press_gesture_);
+        }
+        if (sequential_gesture_group_ != nullptr) {
+            gesture_api->removeChildGesture(gesture_recognizer_, sequential_gesture_group_);
+        }
+    }
+    if (sequential_gesture_group_ != nullptr) {
+        if (pan_gesture_ != nullptr) {
+            gesture_api->removeChildGesture(sequential_gesture_group_, pan_gesture_);
+        }
+        if (long_press_gesture_ != nullptr) {
+            gesture_api->removeChildGesture(sequential_gesture_group_, long_press_gesture_);
+        }
+    }
+    if (pan_gesture_ != nullptr) {
+        gesture_api->dispose(pan_gesture_);
+        pan_gesture_ = nullptr;
+    }
+    if (long_press_gesture_ != nullptr) {
+        gesture_api->dispose(long_press_gesture_);
+        long_press_gesture_ = nullptr;
+    }
+    if (sequential_gesture_group_ != nullptr) {
+        gesture_api->dispose(sequential_gesture_group_);
+        sequential_gesture_group_ = nullptr;
+    }
+}
+
 bool KRLongPressGestureEventHandler::RegisterEvent(const KRGestureEventType &event_type) {
     if (gesture_recognizer_) {
         return false;
@@ -130,6 +166,9 @@ bool KRLongPressGestureEventHandler::RegisterEvent(const KRGestureEventType &eve
     gesture_api->addChildGesture(gesture_recognizer_, sequential_gesture_group);
     gesture_api->addChildGesture(gesture_recognizer_, long_press_gesture);
     gesture_api->addChildGesture(gesture_group_, gesture_recognizer_);
+    sequential_gesture_group_ = sequential_gesture_group;
+    long_press_gesture_ = long_press_gesture;
+    pan_gesture_ = pan_gesture;
     return true;
 }
 

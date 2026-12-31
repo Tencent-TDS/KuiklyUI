@@ -59,10 +59,16 @@ class KRPinchGestureEventHandler : public KRGestureEventHandler {
 
 class KRLongPressGestureEventHandler : public KRGestureEventHandler {
  public:
+    ~KRLongPressGestureEventHandler() override;
     KRLongPressGestureEventHandler(ArkUI_NodeHandle node_handle, ArkUI_GestureRecognizer *gesture_group,
                                    KRGestureEventCallback gesture_callback);
     KRLongPressGestureEventHandler(const KRLongPressGestureEventHandler &other) = delete;
     bool RegisterEvent(const KRGestureEventType &event_type) override;
+
+ private:
+    ArkUI_GestureRecognizer *sequential_gesture_group_ = nullptr;
+    ArkUI_GestureRecognizer *long_press_gesture_ = nullptr;
+    ArkUI_GestureRecognizer *pan_gesture_ = nullptr;
 };
 
 class KRTapGestureEventHandler : public KRGestureEventHandler {

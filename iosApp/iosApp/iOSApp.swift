@@ -17,6 +17,12 @@ import SwiftUI
 
 @main
 struct iOSApp: App {
+
+    init() {
+        // 注入实时活动宿主实现，并与系统中残留的 Live Activity 对账
+        KuiklyLiveStatusHandler.install()
+    }
+
 	var body: some Scene {
 		WindowGroup {
 			ContentView()

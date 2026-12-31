@@ -411,6 +411,11 @@ abstract class Pager : ComposeView<ComposeAttr, ComposeEvent>(), IPager {
                 return FileModule()
             }
         })
+        registerModule(ModuleConst.LIVE_STATUS, object : IModuleCreator {
+            override fun createModule(): Module {
+                return LiveStatusModule()
+            }
+        })
     }
 
     private fun initExternalModules() {

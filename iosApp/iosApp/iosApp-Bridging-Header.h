@@ -19,3 +19,4 @@
 
 #import "KuiklyRenderViewController.h"
 #import "RootViewController.h"
+#import "KRLiveStatusModule.h"

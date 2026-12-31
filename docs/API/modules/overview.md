@@ -19,6 +19,7 @@
 * [FontModule](font.md) <Badge text="Android" type="warn"/> <Badge text="iOS" type="warn"/>
 * [FileModule](file.md)
 * [LogModule](log.md)
+* [LiveStatusModule](../live-status/overview.md) <Badge text="iOS" type="warn"/>
 
 ## Module 基类能力
 

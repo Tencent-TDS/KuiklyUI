@@ -48,6 +48,7 @@ NSString *const KRParamKey = @"param";
 NSString *const KRWidthKey = @"width";
 NSString *const KRHeightKey = @"height";
 NSString *const KRNativeBuild = @"nativeBuild";
+NSString *const KRFeatureKey = @"feature";
 NSString *const KRSafeAreaInsets = @"safeAreaInsets";
 NSString *const KRAccessibilityRunning = @"isAccessibilityRunning";
 NSString *const KRDensity = @"density";
@@ -510,6 +511,10 @@ NSString *const KRReservedRegionsKey = @"reservedRegions";
 #endif
     mParmas[KRReservedRegionsKey] = [self p_reservedRegionsJSON];
     mParmas[KRHingeStatusKey] = @(_lastNotifiedHingeStatus);
+    // 按能力下发的开关，Core 侧通过 pageData.hasFeature 判断，避免用 nativeBuild 做单能力门限
+    mParmas[KRFeatureKey] = @{
+        @"live_status": @(1),
+    };
     return mParmas;
 }
 

@@ -883,12 +883,17 @@ object LayoutImpl {
         val dimen = getLayoutDimension(mainAxis)
         val size = childCount
         var mainContentDim = 0f // 孩子在主轴的总大小
+        var relativeChildrenCount = 0
         for (i in 0 until size) {
             val child = getChildAt(i) ?: continue
+            if (!child.isShow || !child.isFlexRelative()) continue
             mainContentDim += child.getLayoutDimension(mainAxis) + child.getStyleMargin(mainAxis)
+            relativeChildrenCount++
         }
-        val remainingMainDim = dimen - mainContentDim // 主轴剩余大小
-        var mainDim = paddingAndBorderAxisMain
+        if (relativeChildrenCount == 0) return
+
+        val remainingMainDim = dimen - paddingAndBorderAxisMain - mainContentDim // 主轴剩余大小
+        var mainDim = getStylePaddingLeadingSpacing(mainAxis) + getStyleBorderLeadingSpacing(mainAxis)
         var leadingMainDim = 0f
         var betweenMainDim = 0f
         when (justifyContent) {
@@ -899,15 +904,17 @@ object LayoutImpl {
                 leadingMainDim = remainingMainDim
             }
             FlexJustifyContent.SPACE_BETWEEN -> {
-                betweenMainDim = remainingMainDim / (childCount - 1)
+                betweenMainDim = if (relativeChildrenCount > 1) {
+                    max(remainingMainDim, 0f) / (relativeChildrenCount - 1)
+                } else 0f
             }
             FlexJustifyContent.SPACE_AROUND -> {
                 // leadingMainDim 是 betweenMainDim 的一半
-                betweenMainDim = remainingMainDim / childCount
+                betweenMainDim = remainingMainDim / relativeChildrenCount
                 leadingMainDim = betweenMainDim / 2
             }
             FlexJustifyContent.SPACE_EVENLY -> {
-                betweenMainDim = remainingMainDim / (childCount + 1)
+                betweenMainDim = remainingMainDim / (relativeChildrenCount + 1)
                 leadingMainDim = betweenMainDim
             }
             else -> {}
@@ -916,12 +923,12 @@ object LayoutImpl {
         mainDim += leadingMainDim
         for (i in 0 until size) {
             val child = getChildAt(i) ?: continue
-            child.setLayoutPosition(mainAxis, child.getStyleMargin(mainAxis) + mainDim)
-
-            if (child.isFlexRelative()) {
-                // 主轴上的宽度是由所有的子视图的宽度累加而成
-                mainDim += betweenMainDim + child.getLayoutDimension(mainAxis) + child.getStyleMargin(mainAxis)
-            }
+            if (!child.isShow || !child.isFlexRelative()) continue
+            child.setLayoutPosition(
+                mainAxis,
+                child.getStyleMarginLeadingSpacing(mainAxis) + child.getRelativePosition(mainAxis) + mainDim
+            )
+            mainDim += betweenMainDim + child.getLayoutDimension(mainAxis) + child.getStyleMargin(mainAxis)
         }
     }
 

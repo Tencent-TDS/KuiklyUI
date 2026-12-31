@@ -916,7 +916,7 @@ object LayoutImpl {
         mainDim += leadingMainDim
         for (i in 0 until size) {
             val child = getChildAt(i) ?: continue
-            child.setLayoutPosition(mainAxis, child.getStyleMargin(mainAxis) + mainDim)
+            child.setLayoutPosition(mainAxis, child.getStyleMarginLeadingSpacing(mainAxis) + mainDim)
 
             if (child.isFlexRelative()) {
                 // 主轴上的宽度是由所有的子视图的宽度累加而成
